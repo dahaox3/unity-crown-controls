@@ -37,6 +37,7 @@ public final class CrownPanel extends LinearLayout {
     private final LinearLayout actions;
     private JSONObject state=new JSONObject();
     private String extension="";
+    private View extensionView;
     private String lastUi="";
     private float x,y,downX,downY,startX,startY;
     private boolean dragging;
@@ -51,6 +52,19 @@ public final class CrownPanel extends LinearLayout {
             try { menu.state=new JSONObject(state); }
             catch(org.json.JSONException invalid) { android.util.Log.e("UnityCrown","Invalid input state",invalid); return; }
             menu.extension=extension;
+            menu.render();
+        });
+    }
+
+    /** Embed an app-owned native controls view in the same draggable Crown window. */
+    public static void showExtension(Activity activity,View content) {
+        activity.runOnUiThread(() -> {
+            FrameLayout host=activity.findViewById(android.R.id.content);
+            CrownPanel menu=host==null?null:host.findViewWithTag(OWNER);
+            if(menu==null || content.getParent()!=null)return;
+            menu.extensionView=content;
+            menu.scroll.setVisibility(VISIBLE);
+            menu.lastUi="";
             menu.render();
         });
     }
@@ -94,7 +108,10 @@ public final class CrownPanel extends LinearLayout {
     }
 
     private boolean scrollVisible(){return scroll!=null && scroll.getVisibility()==VISIBLE;}
-    private void close(){scroll.setVisibility(GONE); place();}
+    private void close(){
+        if(extensionView!=null){actions.removeAllViews();extensionView=null;lastUi="";}
+        scroll.setVisibility(GONE);place();
+    }
     private void send(String command){UnityPlayer.UnitySendMessage(OWNER,"Receive",command);}
     private boolean editing(){return state.optBoolean("editing",false);}
     private void render() {
@@ -105,7 +122,11 @@ public final class CrownPanel extends LinearLayout {
         if(signature.equals(lastUi)) return;
         lastUi=signature;
         actions.removeAllViews();
-        if(editing()) editor(); else play();
+        if(extensionView!=null){
+            add(row(),"‹  返回王冠","返回王冠",() -> {extensionView=null;lastUi="";render();});
+            if(extensionView.getParent()==null)actions.addView(extensionView,new LayoutParams(-1,-2));
+        }
+        else if(editing()) editor(); else play();
         requestLayout();
     }
     private void applyGrid(){
