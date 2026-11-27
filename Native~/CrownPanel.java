@@ -32,6 +32,7 @@ import org.json.JSONObject;
 /** Native local-game implementation of the Moonlight V+ Crown and inspector pages. */
 public final class CrownPanel extends LinearLayout {
     private static final String OWNER="UnityCrown.Menu";
+    private static final float DEFAULT_X=1f,DEFAULT_Y=.13f;
     enum Page { HOME, EDITOR, INSPECTOR, ELEMENTS, PROFILES, INPUT, KEYBOARD, EXTENSION }
     final Activity activity;
     final CrownStyle s;
@@ -48,7 +49,8 @@ public final class CrownPanel extends LinearLayout {
     private String extension="",signature="";
     private boolean open,dragging,awaitSelection;
     private String exportField="", importCommand="";
-    private float x,y,downX,downY,startX,startY;
+    private float x,y,downX,downY,touchOffsetX,touchOffsetY,dragStartX,dragStartY;
+    private int dragPointer=-1;
     private int lastSelectionVersion=-1;
     private final ControlInspector inspector;
     private LocalKeyboard physicalKeyboard;
@@ -90,19 +92,23 @@ public final class CrownPanel extends LinearLayout {
     private CrownPanel(Activity activity,FrameLayout root) {
         super(activity);this.activity=activity;this.root=root;s=new CrownStyle(activity);setTag(OWNER);
         prefs=activity.getSharedPreferences(OWNER,Context.MODE_PRIVATE);
-        x=prefs.getFloat("x",1f);y=prefs.getFloat("y",.13f);
+        x=readPosition("x",DEFAULT_X);y=readPosition("y",DEFAULT_Y);
         setOrientation(VERTICAL);setClickable(true);setElevation(s.dp(8));
         collapsed=s.icon("ic_super_crown");s.pad(collapsed,6,6);s.bg(collapsed,"crown_header_mark_bg");
+        collapsed.setTag(OWNER+".Handle");collapsed.setElevation(s.dp(12));collapsed.setWillNotDraw(false);
         s.activate(collapsed,"王冠菜单",()->{go(editing()?(page==Page.INSPECTOR&&!selected().isEmpty()?Page.INSPECTOR:Page.EDITOR):Page.HOME);send("status");});
         collapsed.setOnTouchListener(this::drag);
-        addView(collapsed,new LayoutParams(s.dp(46),s.dp(46)));
         header=s.row();addView(header,new LayoutParams(-1,-2));
         scroller=new ScrollView(activity);scroller.setFillViewport(false);scroller.setClipToPadding(false);
         body=s.column();scroller.addView(body);addView(scroller,new LayoutParams(-1,0,1));
         footer=s.row();addView(footer,new LayoutParams(-1,-2));inspector=new ControlInspector(this);
         root.addView(this,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
-        addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->place());
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{if(r-l!=or_-ol||b-t!=ob-ot){requestLayout();place();updateGrid();}});
+        root.addView(collapsed,new FrameLayout.LayoutParams(s.dp(46),s.dp(46),Gravity.TOP|Gravity.LEFT));
+        collapsed.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{
+            if(l!=ol||t!=ot||r!=or_||b!=ob){v.invalidate();root.postInvalidateOnAnimation();}
+        });
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{if(r-l!=or_-ol||b-t!=ob-ot){endDrag(true,false);place();updateGrid();}});
+        getViewTreeObserver().addOnGlobalLayoutListener(this::place);
         render();
     }
     boolean editing(){return state.optBoolean("editing",false);}
@@ -148,7 +154,9 @@ public final class CrownPanel extends LinearLayout {
         String key=page+"⎮"+open+"⎮"+(page==Page.KEYBOARD?String.valueOf(keys().length()):state.toString())+"⎮"+extension;
         if(key.equals(signature))return;signature=key;
         int oldY=scroller.getScrollY();
-        collapsed.setVisibility(open?GONE:VISIBLE);header.setVisibility(open?VISIBLE:GONE);scroller.setVisibility(open?VISIBLE:GONE);
+        setVisibility(open?VISIBLE:GONE);collapsed.setVisibility(open?GONE:VISIBLE);
+        if(!open){collapsed.bringToFront();collapsed.invalidate();root.postInvalidateOnAnimation();}
+        header.setVisibility(open?VISIBLE:GONE);scroller.setVisibility(open?VISIBLE:GONE);
         header.removeAllViews();body.removeAllViews();footer.removeAllViews();footer.setVisibility(GONE);
         boolean modal=open&&!editing();
         if(modal&&backdrop==null){
@@ -209,6 +217,9 @@ public final class CrownPanel extends LinearLayout {
         homeRow("phc_action_edit","编辑按键布局","添加、移动和调整控件","编辑按键布局",()->send("edit"));
         if(!extension.isEmpty())homeRow("phc_settings",extension,"",extension,()->send("extension"));
         homeRow("ic_send_keys_cute","发送组合键","","发送组合键",()->picker("发送组合键","",true,b->send("tap:"+b)));
+        homeRow("phc_action_reset","复位王冠位置","还原到右上方的安全位置","复位王冠位置",()->{
+            x=DEFAULT_X;y=DEFAULT_Y;savePosition();closePanel();
+        });
     }
     private void homeRow(String icon,String title,String detail,String desc,Runnable action){s.addFull(body,s.homeRow(icon,title,detail,desc,action),6);}
     void line(String icon,String title,String detail,String desc,Runnable action){s.addFull(body,s.line(icon,title,detail,desc,action),4);}
@@ -278,7 +289,7 @@ public final class CrownPanel extends LinearLayout {
     private void keyboard(){physicalKeyboard=new LocalKeyboard(this);physicalKeyboard.populate();}
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(!focused&&physicalKeyboard!=null)physicalKeyboard.release();
+        if(!focused){endDrag(true,false);if(physicalKeyboard!=null)physicalKeyboard.release();}
     }
     private void ime(){send("textBegin");ask("系统软键盘","输入文字","",1024,t->{closePanel();send("text:"+t);});}
     void confirm(String msg,Runnable action){s.dialog().setMessage(msg).setNegativeButton("取消",null).setPositiveButton("确定",(d,i)->action.run()).show();}
@@ -346,13 +357,29 @@ public final class CrownPanel extends LinearLayout {
             r.top=Math.max(r.top,c.getSafeInsetTop());r.bottom=Math.min(r.bottom,root.getHeight()-c.getSafeInsetBottom());}
         return r;
     }
-    @Override protected void onMeasure(int w,int h){
-        if(!open||root==null||root.getWidth()==0){super.onMeasure(w,h);return;}
-        Rect r=usable();boolean dock=editing();boolean portrait=r.width()<=r.height();
-        int width=dock?(portrait?r.width():r.width()/2-dockRightMargin(r)):(page==Page.KEYBOARD?r.width():Math.round(r.width()*.81f));
-        int height=dock?r.height()-2*dockVerticalMargin(r):(page==Page.KEYBOARD?r.height():Math.round(r.height()*.88f));
-        super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(1,Math.min(width,r.width())),MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(Math.max(1,height),MeasureSpec.EXACTLY));
+    private Rect handleArea(){
+        Rect r=usable();
+        int rw=root.getWidth(),rh=root.getHeight();
+        r.intersect(root.getPaddingLeft(),root.getPaddingTop(),rw-root.getPaddingRight(),rh-root.getPaddingBottom());
+        WindowInsets wi=Build.VERSION.SDK_INT>=23?root.getRootWindowInsets():null;
+        if(wi!=null){
+            int left=wi.getStableInsetLeft(),top=wi.getStableInsetTop(),right=wi.getStableInsetRight(),bottom=wi.getStableInsetBottom();
+            if(Build.VERSION.SDK_INT>=29){
+                android.graphics.Insets gestures=wi.getSystemGestureInsets();
+                left=Math.max(left,gestures.left);top=Math.max(top,gestures.top);
+                right=Math.max(right,gestures.right);bottom=Math.max(bottom,gestures.bottom);
+            }
+            View window=root.getRootView();int[] offset=new int[2],origin=new int[2];
+            root.getLocationInWindow(offset);window.getLocationInWindow(origin);
+            r.intersect(origin[0]-offset[0]+left,origin[1]-offset[1]+top,
+                origin[0]-offset[0]+window.getWidth()-right,origin[1]-offset[1]+window.getHeight()-bottom);
+        }
+        int size=s.dp(46),gap=s.dp(12);
+        r.inset(Math.max(0,Math.min(gap,(r.width()-size)/2)),Math.max(0,Math.min(gap,(r.height()-size)/2)));
+        return r;
+    }
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets){
+        WindowInsets result=super.onApplyWindowInsets(insets);post(this::place);return result;
     }
     private int dockRightMargin(Rect r){
         if(r.width()<=r.height())return 0;
@@ -363,24 +390,67 @@ public final class CrownPanel extends LinearLayout {
         return Math.min(Math.round(r.height()*.05f),Math.max(0,(r.height()-s.dp(245))/2));
     }
     private void place(){
-        if(getWidth()==0||root.getWidth()==0)return;
-        Rect r=usable();
-        if(open){setX(editing()?r.right-getWidth()-dockRightMargin(r):r.left+(r.width()-getWidth())*.5f);
-            setY(r.top+(r.height()-getHeight())*.5f);}
-        else{setX(r.left+x*Math.max(0,r.width()-getWidth()));setY(r.top+y*Math.max(0,r.height()-getHeight()));}
+        if(root==null||root.getWidth()==0||root.getHeight()==0)return;
+        Rect r=open?usable():handleArea();
+        if(r.isEmpty())return;
+        int w,h,l,t;
+        if(open){
+            boolean dock=editing(),portrait=r.width()<=r.height();
+            w=dock?(portrait?r.width():r.width()/2-dockRightMargin(r)):(page==Page.KEYBOARD?r.width():Math.round(r.width()*.81f));
+            h=dock?r.height()-2*dockVerticalMargin(r):(page==Page.KEYBOARD?r.height():Math.round(r.height()*.88f));
+            l=dock?r.right-w-dockRightMargin(r):r.left+(r.width()-w)/2;
+            t=r.top+(r.height()-h)/2;
+        }else{
+            w=Math.min(s.dp(46),r.width());h=Math.min(s.dp(46),r.height());
+            l=r.left+Math.round(x*(r.width()-w));t=r.top+Math.round(y*(r.height()-h));
+        }
+        View target=open?this:collapsed;
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)target.getLayoutParams();
+        l-=root.getPaddingLeft();t-=root.getPaddingTop();
+        if(lp!=null&&(lp.width!=w||lp.height!=h||lp.leftMargin!=l||lp.topMargin!=t)){
+            lp.width=w;lp.height=h;lp.leftMargin=l;lp.topMargin=t;target.setLayoutParams(lp);
+            target.invalidate();root.postInvalidateOnAnimation();
+        }
+    }
+    private static float unit(float value){return Math.max(0,Math.min(1,value));}
+    private float readPosition(String key,float fallback){
+        Object old=prefs.getAll().get(key);
+        if(old==null)return fallback;
+        if(old instanceof Number){
+            float n=((Number)old).floatValue();
+            if(!Float.isNaN(n)&&!Float.isInfinite(n)&&n>=0&&n<=1)return n;
+        }
+        prefs.edit().putFloat(key,fallback).apply();return fallback;
+    }
+    private void savePosition(){prefs.edit().putFloat("x",x).putFloat("y",y).apply();}
+    private void endDrag(boolean cancel,boolean click){
+        if(dragPointer<0)return;
+        boolean moved=dragging;dragPointer=-1;dragging=false;
+        root.requestDisallowInterceptTouchEvent(false);
+        if(cancel){x=dragStartX;y=dragStartY;place();}
+        else if(moved)savePosition();
+        else if(click)collapsed.performClick();
     }
     private boolean drag(View v,MotionEvent e){
-        float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
-        switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:dragging=false;downX=e.getRawX();downY=e.getRawY();startX=getX();startY=getY();return true;
-            case MotionEvent.ACTION_MOVE:
-                if(Math.hypot(dx,dy)>ViewConfiguration.get(activity).getScaledTouchSlop())dragging=true;
-                if(dragging){Rect r=usable();x=Math.max(0,Math.min(1,(startX+dx-r.left)/Math.max(1,r.width()-getWidth())));
-                    y=Math.max(0,Math.min(1,(startY+dy-r.top)/Math.max(1,r.height()-getHeight())));place();}
-                return true;
-            case MotionEvent.ACTION_UP:
-                if(dragging)prefs.edit().putFloat("x",x).putFloat("y",y).apply();else v.performClick();return true;
-            default:return true;
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            dragPointer=e.getPointerId(0);dragging=false;dragStartX=x;dragStartY=y;
+            downX=e.getRawX();downY=e.getRawY();touchOffsetX=e.getX();touchOffsetY=e.getY();
+            root.requestDisallowInterceptTouchEvent(true);return true;
         }
+        if(action==MotionEvent.ACTION_CANCEL){endDrag(true,false);return true;}
+        int index=e.findPointerIndex(dragPointer);if(index<0)return true;
+        if(action==MotionEvent.ACTION_POINTER_DOWN)return true;
+        boolean up=action==MotionEvent.ACTION_UP || (action==MotionEvent.ACTION_POINTER_UP && e.getActionIndex()==index);
+        if(!up && action!=MotionEvent.ACTION_MOVE)return true;
+        float rawX=e.getRawX()+e.getX(index)-e.getX(0),rawY=e.getRawY()+e.getY(index)-e.getY(0);
+        if(Math.hypot(rawX-downX,rawY-downY)>ViewConfiguration.get(activity).getScaledTouchSlop())dragging=true;
+        if(dragging){
+            Rect r=handleArea();int[] origin=new int[2];root.getLocationOnScreen(origin);
+            x=unit((rawX-origin[0]-touchOffsetX-r.left)/Math.max(1,r.width()-collapsed.getWidth()));
+            y=unit((rawY-origin[1]-touchOffsetY-r.top)/Math.max(1,r.height()-collapsed.getHeight()));place();
+        }
+        if(up)endDrag(false,action==MotionEvent.ACTION_UP);
+        return true;
     }
 }

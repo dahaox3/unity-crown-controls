@@ -1,6 +1,6 @@
 {
   "name": "com.dahaox3.unity-crown-controls",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "displayName": "Unity Crown Controls",
   "description": "Configurable touch controls and an in-game Android menu for Unity.",
   "unity": "2022.3",
