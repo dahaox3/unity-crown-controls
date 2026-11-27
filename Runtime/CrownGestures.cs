@@ -1,0 +1,355 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace UnityCrown
+{
+    public sealed partial class TouchControls
+    {
+        sealed class Contact
+        {
+            internal Face face;
+            internal int finger, partition;
+            internal bool worldLeft,worldRight,used,editOwner;
+            internal float started;
+            internal bool dragging,dragCancelled;
+            internal Vector2 start,last,offset;
+            internal int dx,dy;
+            internal void Reset(int id,Vector2 p)
+            {
+                face=null;finger=id;partition=-1;worldLeft=worldRight=used=editOwner=false;
+                start=last=p;offset=Vector2.zero;dx=dy=0;started=Time.unscaledTime;dragging=dragCancelled=false;
+            }
+        }
+        readonly Dictionary<int,Contact> contacts=new Dictionary<int,Contact>(12);
+        readonly Stack<Contact> contactPool=new Stack<Contact>(12);
+        readonly Dictionary<KeyCode,int> held=new Dictionary<KeyCode,int>();
+        readonly HashSet<KeyCode> pressed=new HashSet<KeyCode>(),released=new HashSet<KeyCode>(),pendingUp=new HashSet<KeyCode>();
+        readonly HashSet<KeyCode> loggedDown=new HashSet<KeyCode>(),loggedUp=new HashSet<KeyCode>();
+        readonly HashSet<string> reportedChords=new HashSet<string>();
+        readonly Queue<KeyCode[]> queuedTaps=new Queue<KeyCode[]>();
+        readonly List<KeyCode[]> pulses=new List<KeyCode[]>();
+        struct HostKey {internal KeyCode key;internal bool down;}
+        readonly Queue<HostKey> keyboardEvents=new Queue<HostKey>();
+        readonly Dictionary<KeyCode,int> keyboardHeld=new Dictionary<KeyCode,int>();
+        int frame=-1, editFinger=-1, leftFinger=-1, rightFinger=-1, rightModes;
+        bool quarantine,hadTouches,rightLatch,hasPosition,rightReported;
+        bool leftDown,rightDown,leftUp,rightUp;
+        Vector2 pointer,mouseMove,scroll;
+        int pinchFinger=-1;
+        float pinchDistance;
+        Vector2 pinchSize;
+        bool usedHaptic;
+        AndroidJavaObject hapticView;
+        bool Mask {get{return draft!=null || quarantine;}}
+
+        void Key(KeyCode k,bool on)
+        {
+            int n;held.TryGetValue(k,out n);
+            if(on){
+                held[k]=n+1;
+                if(k==CrownKeys.WheelUp)scroll.y++;else if(k==CrownKeys.WheelDown)scroll.y--;
+                else if(k==CrownKeys.WheelLeft)scroll.x--;else if(k==CrownKeys.WheelRight)scroll.x++;
+                if(n==0) {pressed.Add(k);if(loggedDown.Add(k)) Debug.Log("[UnityCrown] Touch key down "+CrownKeys.Name(k));}
+            } else if(n>1)held[k]=n-1;
+            else if(n==1){
+                held.Remove(k);released.Add(k);if(loggedUp.Add(k))Debug.Log("[UnityCrown] Touch key up "+CrownKeys.Name(k));
+            }
+        }
+        void Sequence(KeyCode[] sequence,bool on)
+        {
+            if(on){for(int i=0;i<sequence.Length;i++) Key(sequence[i],true);}
+            else {for(int i=sequence.Length-1;i>=0;i--) Key(sequence[i],false);}
+        }
+        void Chord(Face f,bool on)
+        {
+            Sequence(f.outputs[0],on);
+            string id=f.element.id;
+            if((id=="Combo0" || id=="Combo1") && reportedChords.Add(id+on)){
+                var keys=(string[])f.element.bindings.Clone();if(!on)Array.Reverse(keys);
+                Debug.Log("[UnityCrown] Chord "+(id=="Combo0"?"0":"1")+(on?" down ":" up ")+string.Join(",",keys));
+            }
+        }
+        void Pulse(KeyCode[] keys){Sequence(keys,true);pulses.Add(keys);}
+        void ClearKeyboard()
+        {
+            keyboardEvents.Clear();
+            foreach(var pair in keyboardHeld)for(int i=0;i<pair.Value;i++)Key(pair.Key,false);
+            keyboardHeld.Clear();
+        }
+        void KeyboardFrame()
+        {
+            while(keyboardEvents.Count>0){
+                HostKey e=keyboardEvents.Peek();
+                if(e.down && released.Contains(e.key) || !e.down && pressed.Contains(e.key))break;
+                keyboardEvents.Dequeue();int n;keyboardHeld.TryGetValue(e.key,out n);
+                if(e.down){keyboardHeld[e.key]=n+1;Key(e.key,true);}
+                else if(n>0){if(n==1)keyboardHeld.Remove(e.key);else keyboardHeld[e.key]=n-1;Key(e.key,false);}
+            }
+        }
+        Face Hit(Vector2 point)
+        {
+            if(draft==null && (!Active.visible || !Active.touchEnabled))return null;
+            Face best=null;float nearest=float.PositiveInfinity;int layer=int.MinValue;
+            for(int i=faces.Count-1;i>=0;i--){
+                var f=faces[i];if(!f.image.gameObject.activeSelf || draft==null && f.element.type=="performance")continue;
+                var r=f.rect;var d=point-r.center;
+                if(f.element.layer<layer || !((CrownControlGraphic)f.image).ContainsPoint(r,point))continue;
+                float normalized=4*(d.x*d.x/(r.width*r.width)+d.y*d.y/(r.height*r.height));
+                if(f.element.layer>layer || normalized<nearest){layer=f.element.layer;nearest=normalized;best=f;}
+            }
+            return best;
+        }
+        static float Outside(float v){v=Mathf.Clamp(v,-1,1);return Mathf.Abs(v)<=.18f?0:Mathf.Sign(v)*(Mathf.Abs(v)-.18f)/.82f;}
+        static int Direction(float v){return v>.08f?1:v<-.08f?-1:0;}
+        void AxisKey(Face f,ref int previous,int next,int minus,int plus)
+        {
+            if(previous==next)return;
+            if(previous!=0)Sequence(f.outputs[previous<0?minus:plus],false);
+            previous=next;
+            if(next!=0)Sequence(f.outputs[next<0?minus:plus],true);
+        }
+        void MoveStick(Contact c,Vector2 position)
+        {
+            Face f=c.face;var e=f.element;
+            var displacement=position-(e.Invisible?c.start:f.rect.center);
+            var axis=new Vector2(e.horizontal?Outside(displacement.x/(f.rect.width*.4f)):0,e.vertical?Outside(displacement.y/(f.rect.height*.4f)):0);
+            if(e.type=="dpad"){
+                // A cross-pad has a stable central dead area and broad cardinal arms.
+                if(Mathf.Abs(axis.x)<.45f*Mathf.Abs(axis.y))axis.x=0;
+                if(Mathf.Abs(axis.y)<.45f*Mathf.Abs(axis.x))axis.y=0;
+            }
+            AxisKey(f,ref c.dx,Direction(axis.x),0,2);AxisKey(f,ref c.dy,Direction(axis.y),3,1);
+            f.axis=e.Analog?axis:new Vector2(c.dx,c.dy);Paint(f);
+        }
+        int Sector(Face f,Vector2 pos)
+        {
+            var delta=pos-f.rect.center;
+            if(delta.sqrMagnitude<.025f*f.rect.width*f.rect.width)return -1;
+            return Mathf.FloorToInt(Mathf.Repeat(Mathf.Atan2(delta.x,delta.y)/(2*Mathf.PI)+.5f/f.outputs.Length,1)*f.outputs.Length)%f.outputs.Length;
+        }
+        void SetRight(Contact c,Vector2 p)
+        {
+            if(rightFinger>=0)return;
+            c.worldRight=true;rightFinger=c.finger;rightDown=true;SetPointer(p);
+            if(!rightReported){rightReported=true;Debug.Log("[UnityCrown] Touch right pointer down");}
+        }
+        void SetPointer(Vector2 p)
+        {
+            if(hasPosition)mouseMove+=p-pointer;
+            pointer=new Vector2(Mathf.Clamp(p.x,0,Screen.width),Mathf.Clamp(p.y,0,Screen.height));hasPosition=true;holdPointer=false;
+        }
+        void Relative(Vector2 delta)
+        {
+            if(!hasPosition){pointer=new Vector2(Screen.width,Screen.height)*.5f;hasPosition=true;}
+            SetPointer(pointer+delta);holdPointer=true;
+        }
+        void Begin(Contact c,Vector2 p)
+        {
+            var f=Hit(p);c.face=f;
+            if(draft!=null)
+            {
+                if(editFinger>=0){
+                    Contact first;
+                    if(pinchFinger<0 && contacts.TryGetValue(editFinger,out first) && first.face!=null){
+                        pinchFinger=c.finger;c.face=first.face;pinchSize=first.face.rect.size;
+                        pinchDistance=Mathf.Max(1,Vector2.Distance(first.last,p));first.dragCancelled=true;
+                    }
+                    return;
+                }
+                if(f==null && pendingPlace!=""){f=faces.Find(face=>face.element.id==pendingPlace);c.face=f;if(f!=null)PositionFace(f,p);}
+                pendingPlace="";
+                if(f!=null){editFinger=c.finger;c.editOwner=true;c.offset=f.rect.center-p;selected=f.element.id;selectionVersion++;foreach(var face in faces)Paint(face);CrownMenu.RefreshState();}
+                return;
+            }
+            if(f==null){
+                if(rightModes>0 || rightLatch){
+                    foreach(var other in contacts.Values)if(other.face!=null && other.face.element.pointerMode)other.used=true;
+                    SetRight(c,p);
+                }else if(leftFinger<0){leftFinger=c.finger;c.worldLeft=true;leftDown=true;SetPointer(p);}
+                return;
+            }
+            var e=f.element;
+            if((e.Directional || e.type=="wheel") && f.fingers>0){c.face=null;return;}
+            Haptic();
+            f.fingers++;
+            if(e.Directional)MoveStick(c,p);
+            else switch(e.type){
+                case "ime":case "keyboard":case "performance":break;
+                case "group":
+                    if(!closedGroups.Add(e.id))closedGroups.Remove(e.id);
+                    Visibility();
+                    // End hidden children's synthetic input before removing their hit targets.
+                    foreach(var other in contacts.Values)if(other!=c && other.face!=null && hidden.Contains(other.face.element.id)){End(other,other.last,true);other.face=null;}
+                    foreach(var face in faces)if(face.latch && hidden.Contains(face.element.id)){Sequence(face.outputs[0],false);face.latch=false;Paint(face);}
+                    break;
+                case "wheel":c.partition=Sector(f,p);break;
+                case "combo":Chord(f,true);break;
+                case "toggle":f.latch=!f.latch;Sequence(f.outputs[0],f.latch);break;
+                case "trackpad":break;
+                case "mouse":
+                    if(e.pointerMode){rightModes++;Shield();break;}
+                    Sequence(f.outputs[0],true);break;
+                default:Sequence(f.outputs[0],true);break;
+            }
+            Paint(f);
+        }
+        void Move(Contact c,Vector2 p)
+        {
+            var f=c.face;
+            if(draft!=null){
+                if(f==null)return;
+                if(pinchFinger>=0 && (c.finger==editFinger || c.finger==pinchFinger)){
+                    Contact other;
+                    if(contacts.TryGetValue(c.finger==pinchFinger?editFinger:pinchFinger,out other))
+                        ResizeFace(f,pinchSize,Vector2.Distance(p,other.last)/pinchDistance);
+                } else if(c.editOwner && !c.dragCancelled){
+                    if(!draft.longPressMove || Time.unscaledTime-c.started>=.35f)c.dragging=true;
+                    else if(Vector2.Distance(c.start,p)>Mathf.Max(8f,Screen.dpi*.08f))c.dragCancelled=true;
+                    if(c.dragging)PositionFace(f,p+c.offset);
+                }
+                return;
+            }
+            if(c.worldLeft || c.worldRight){SetPointer(p);return;}
+            if(f==null)return;
+            var e=f.element;
+            if(e.Directional){MoveStick(c,p);return;}
+            if(e.type=="wheel"){c.partition=Sector(f,p);return;}
+            if(e.type=="move" || e.type=="trackpad"){Relative(p-c.last);if((p-c.start).sqrMagnitude>36f)c.used=true;}
+            if(e.pointerMode && !c.used && (p-c.start).sqrMagnitude>f.rect.width*f.rect.width*.12f){c.used=true;SetRight(c,p);}
+        }
+        void End(Contact c,Vector2 p,bool cancelled)
+        {
+            if(draft!=null){
+                if(c.finger==pinchFinger)pinchFinger=-1;
+                if(c.editOwner){editFinger=-1;pinchFinger=-1;CrownMenu.RefreshState();}
+                return;
+            }
+            if(c.worldLeft){leftFinger=-1;leftUp=true;c.worldLeft=false;}
+            if(c.worldRight){rightFinger=-1;rightUp=true;c.worldRight=false;}
+            var f=c.face;if(f==null || draft!=null)return;
+            f.fingers=Mathf.Max(0,f.fingers-1);
+            var e=f.element;
+            if(e.Directional){AxisKey(f,ref c.dx,0,0,2);AxisKey(f,ref c.dy,0,3,1);f.axis=Vector2.zero;}
+            else switch(e.type){
+                case "group":case "toggle":case "performance":break;
+                case "ime":case "keyboard":
+                    if(!cancelled && (p-c.start).sqrMagnitude<f.rect.width*f.rect.width*.12f){
+                        bool system=e.type=="ime";if(system)RememberInput();
+                        using(var player=new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                        using(var activity=player.GetStatic<AndroidJavaObject>("currentActivity"))
+                        using(var panel=new AndroidJavaClass("io.github.unitycrown.CrownPanel"))
+                            panel.CallStatic("openKeyboard",activity,system);
+                    }
+                    break;
+                case "trackpad":if(!cancelled && !c.used)Pulse(f.outputs[0]);break;
+                case "wheel":
+                    int part=Sector(f,p);if(!cancelled && part>=0)Pulse(f.outputs[part]);break;
+                case "combo":Chord(f,false);break;
+                case "mouse":
+                    if(e.pointerMode){
+                        rightModes=Mathf.Max(0,rightModes-1);
+                        if(!c.used && !cancelled){rightLatch=!rightLatch;Debug.Log("[UnityCrown] Touch right mode="+rightLatch);}
+                        Shield();break;
+                    }
+                    Sequence(f.outputs[0],false);break;
+                default:Sequence(f.outputs[0],false);break;
+            }
+            Paint(f);
+        }
+        void Shield(){if(blocker!=null)blocker.gameObject.SetActive(draft!=null || quarantine || rightModes>0 || rightLatch);}
+        void Sample()
+        {
+            if(frame==Time.frameCount)return;frame=Time.frameCount;
+            textThisFrame=queuedText;queuedText="";
+            if(pressed.Count>0)pressed.Clear();if(released.Count>0)released.Clear();
+            leftDown=rightDown=leftUp=rightUp=false;mouseMove=scroll=Vector2.zero;
+            if(pendingUp.Count>0 && !Mask){released.UnionWith(pendingUp);pendingUp.Clear();}
+            foreach(var keys in pulses)Sequence(keys,false);pulses.Clear();
+            KeyboardFrame();
+            while(queuedTaps.Count>0)Pulse(queuedTaps.Dequeue());
+            if(Screen.safeArea.width>0 && Screen.safeArea!=safe)Layout(true);
+            int count=Input.touchCount;hadTouches=count>0;
+            if(quarantine){if(count==0){quarantine=false;Shield();}return;}
+            if(count==0){
+                if(contacts.Count>0){foreach(var c in contacts.Values){End(c,c.last,true);contactPool.Push(c);}contacts.Clear();}
+                return;
+            }
+            for(int i=0;i<count;i++){
+                Touch t=Input.GetTouch(i);Contact c;
+                bool end=t.phase==TouchPhase.Canceled || t.phase==TouchPhase.Ended;
+                if(!contacts.TryGetValue(t.fingerId,out c)){
+                    if(end)continue;
+                    c=contactPool.Count>0?contactPool.Pop():new Contact();c.Reset(t.fingerId,t.position);contacts.Add(t.fingerId,c);Begin(c,t.position);
+                }else if(t.phase==TouchPhase.Moved)Move(c,t.position);
+                c.last=t.position;
+                if(end){End(c,t.position,t.phase==TouchPhase.Canceled);contacts.Remove(t.fingerId);contactPool.Push(c);}
+            }
+        }
+        void ReleaseAll(bool suppress)
+        {
+            foreach(var pair in held)pendingUp.Add(pair.Key);
+            held.Clear();pressed.Clear();released.Clear();pulses.Clear();queuedTaps.Clear();keyboardEvents.Clear();keyboardHeld.Clear();
+            foreach(var c in contacts.Values)contactPool.Push(c);contacts.Clear();
+            leftFinger=rightFinger=editFinger=pinchFinger=-1;rightModes=0;leftDown=rightDown=rightLatch=false;
+            foreach(var f in faces){f.axis=Vector2.zero;f.latch=false;f.fingers=0;Paint(f);}
+            quarantine=suppress && Input.touchCount>0;Shield();
+        }
+        void Update(){Sample();}
+        void OnApplicationFocus(bool focused){if(!focused)ReleaseAll(true);}
+        void OnApplicationPause(bool paused){if(paused)ReleaseAll(true);}
+        void OnDestroy()
+        {
+            if(instance==this)instance=null;
+            if(roundSprite!=null){Destroy(roundSprite.texture);Destroy(roundSprite);}
+            if(chinese && font!=null)Destroy(font);
+            if(hapticView!=null)hapticView.Dispose();
+        }
+        static TouchControls Current(){if(instance==null)Install();if(instance!=null)instance.Sample();return instance;}
+        static bool IsMouse(KeyCode k){return k>=KeyCode.Mouse0 && k<=KeyCode.Mouse6;}
+        public static bool GetKey(KeyCode k){if(IsMouse(k))return GetMouseButton((int)k-(int)KeyCode.Mouse0);var p=Current();return p==null?Input.GetKey(k):!p.Mask&&(p.held.ContainsKey(k)||Input.GetKey(k));}
+        public static bool GetKeyDown(KeyCode k){if(IsMouse(k))return GetMouseButtonDown((int)k-(int)KeyCode.Mouse0);var p=Current();return p==null?Input.GetKeyDown(k):!p.Mask&&(p.pressed.Contains(k)||Input.GetKeyDown(k));}
+        public static bool GetKeyUp(KeyCode k){if(IsMouse(k))return GetMouseButtonUp((int)k-(int)KeyCode.Mouse0);var p=Current();return p==null?Input.GetKeyUp(k):!p.Mask&&(p.released.Contains(k)||Input.GetKeyUp(k));}
+        public static bool anyKeyDown {get{var p=Current();return p==null?Input.anyKeyDown:!p.Mask&&(p.pressed.Count>0||p.leftDown||p.rightDown||(!p.hadTouches&&Input.anyKeyDown));}}
+        public static bool anyKey {get{var p=Current();return p==null?Input.anyKey:!p.Mask&&(p.held.Count>0||p.leftFinger>=0||p.rightFinger>=0||(!p.hadTouches&&Input.anyKey));}}
+        public static bool GetMouseButton(int b){var p=Current();if(p==null)return Input.GetMouseButton(b);return !p.Mask && (p.held.ContainsKey((KeyCode)((int)KeyCode.Mouse0+b)) || b==0&&p.leftFinger>=0 || b==1&&p.rightFinger>=0 || (b!=0||!p.hadTouches)&&Input.GetMouseButton(b));}
+        public static bool GetMouseButtonDown(int b){var p=Current();if(p==null)return Input.GetMouseButtonDown(b);return !p.Mask && (p.pressed.Contains((KeyCode)((int)KeyCode.Mouse0+b)) || b==0&&p.leftDown || b==1&&p.rightDown || (b!=0||!p.hadTouches)&&Input.GetMouseButtonDown(b));}
+        public static bool GetMouseButtonUp(int b){var p=Current();if(p==null)return Input.GetMouseButtonUp(b);return !p.Mask && (p.released.Contains((KeyCode)((int)KeyCode.Mouse0+b)) || b==0&&p.leftUp || b==1&&p.rightUp || (b!=0||!p.hadTouches)&&Input.GetMouseButtonUp(b));}
+        public static Vector3 mousePosition {get{var p=Current();return p!=null&&(p.Mask||p.hadTouches||p.holdPointer) ? p.hasPosition?(Vector3)p.pointer:new Vector3(-1,-1) : Input.mousePosition;}}
+        bool holdPointer;
+        void Haptic()
+        {
+            if(!Active.vibration)return;
+            if(!usedHaptic){
+                usedHaptic=true;
+                using(var player=new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using(var activity=player.GetStatic<AndroidJavaObject>("currentActivity"))
+                using(var win=activity.Call<AndroidJavaObject>("getWindow"))
+                    hapticView=win.Call<AndroidJavaObject>("getDecorView");
+            }
+            if(hapticView!=null) hapticView.Call<bool>("performHapticFeedback",3);
+        }
+        float Axis(string name,float physical)
+        {
+            if(Mask)return 0;
+            if(name=="Mouse ScrollWheel" && scroll.y!=0)return physical+.1f*scroll.y;
+            if(name=="Mouse X" || name=="Mouse Y"){float v=name=="Mouse X"?mouseMove.x:mouseMove.y;return v!=0?v:physical;}
+            bool x=name=="Horizontal";if(!x && name!="Vertical")return physical;
+            float current=0;var plus=x?KeyCode.D:KeyCode.W;var minus=x?KeyCode.A:KeyCode.S;
+            int plusStick=0,minusStick=0;
+            foreach(var c in contacts.Values){
+                if(c.face==null || !c.face.element.Directional)continue;
+                var f=c.face;float v=x?f.axis.x:f.axis.y;
+                if(Mathf.Abs(v)>Mathf.Abs(current))current=v;
+                int sign=x?c.dx:c.dy;
+                if(sign!=0){var k=f.outputs[x?(sign<0?0:2):(sign<0?3:1)][0];if(k==plus)plusStick++;if(k==minus)minusStick++;}
+            }
+            int n, m;held.TryGetValue(plus,out n);held.TryGetValue(minus,out m);
+            float added=Mathf.Clamp(current+(n>plusStick?1:0)-(m>minusStick?1:0),-1f,1f);
+            return Mathf.Abs(added)>Mathf.Abs(physical)?added:physical;
+        }
+        public static float GetAxis(string name){var p=Current();return p==null?Input.GetAxis(name):p.Axis(name,Input.GetAxis(name));}
+        public static float GetAxisRaw(string name){var p=Current();return p==null?Input.GetAxisRaw(name):p.Axis(name,Input.GetAxisRaw(name));}
+        public static Vector2 mouseScrollDelta {get{var p=Current();return p==null?Input.mouseScrollDelta:p.Mask?Vector2.zero:Input.mouseScrollDelta+p.scroll;}}
+    }
+}

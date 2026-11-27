@@ -14,20 +14,23 @@ import android.view.View;
 final class EditGrid extends View {
     private final Paint grid=new Paint();
     private final Paint guide=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final float spacing;
+    private float spacing;
     EditGrid(Context context){
         super(context);
         float density=context.getResources().getDisplayMetrics().density;
         spacing=Math.max(16,32*density);
-        grid.setColor(0x26ffffff); grid.setStrokeWidth(1);
-        guide.setColor(0x7283e9ce);guide.setStrokeWidth(1.5f);
+        grid.setColor(0x36ff8fa3); grid.setStrokeWidth(1);
+        guide.setColor(0x95ff8fa3);guide.setStrokeWidth(1.5f);
         guide.setPathEffect(new DashPathEffect(new float[]{12f,8f},0));
         setClickable(false);setFocusable(false);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
+    void setSpacing(float pixels){if(spacing!=pixels){spacing=pixels;invalidate();}}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
-        for(float x=0;x<=getWidth();x+=spacing)canvas.drawLine(x,0,x,getHeight(),grid);
-        for(float y=0;y<=getHeight();y+=spacing)canvas.drawLine(0,y,getWidth(),y,grid);
+        if(spacing>=3){
+            for(float x=0;x<=getWidth();x+=spacing)canvas.drawLine(x,0,x,getHeight(),grid);
+            for(float y=0;y<=getHeight();y+=spacing)canvas.drawLine(0,y,getWidth(),y,grid);
+        }
         canvas.drawLine(getWidth()/2f,0,getWidth()/2f,getHeight(),guide);
         canvas.drawLine(0,getHeight()/2f,getWidth(),getHeight()/2f,guide);
     }

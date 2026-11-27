@@ -7,17 +7,17 @@
 在 Unity Package Manager 选择 **Add package from git URL**，输入：
 
 ```text
-https://github.com/dahaox3/unity-crown-controls.git#unity-crown
+https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.0
 ```
 
 目标环境为 Unity 2022.3 LTS 和 Android，使用 uGUI 与传统 Input Manager。把 **Active Input Handling** 设为 **Input Manager (Old)** 或 **Both**。在包详情的 **Samples** 里导入 **Input Demo**，打开示例场景并构建到 Android 即可试用。
 
 ## 玩家操作
 
-- 点 **♛ 王冠** 打开菜单。拖动王冠可以让它避开游戏按钮。
-- 选择双手或单手配置。可暂时隐藏屏幕按键，保留原本的触摸操作。
-- 进入 **编辑布局**，在游戏上点选或拖动控件。再点王冠，可调整选中控件的大小、按键绑定和配置的透明度，保存、取消或还原布局。
-- **组合键**有两个快捷槽。每个槽可以绑定一到五个按键。按下时依次触发，抬起时按相反顺序释放。一个键也能单独作为快捷操作。
+- 点王冠打开菜单，进入 **编辑按键布局**。选择 **新增普通按钮**，点画布确定位置，打开属性页选择键盘、鼠标或手柄绑定。可以添加多个相同的键，也可以删光默认按键，从空白布局开始。
+- 控件库还提供开关、可移动按钮、十字键、数字和模拟摇杆、隐形摇杆、组合键、轮盘与分组按钮。组合键按顺序按下，抬起时逆序释放。分组可以控制一批按键的显隐。
+- 在画布上拖动或双指缩放。打开控件属性可精确调整 X、Y、宽、高、图层、圆角、边框和颜色，修改显示文本、复制或删除控件。完成属性编辑后，保存布局。
+- 在 **切换配置** 里新建、复制、命名和管理布局。支持用本地文件或剪贴板交换 Unity 王冠配置。旧版的单手、双手档案会迁移。Moonlight V+ 的社区配置使用另一套文件格式。
 
 ## 接入游戏
 
@@ -48,10 +48,10 @@ TouchControls.Install();
 CrownMenu.Install();
 ```
 
-配置标识用来隔离不同游戏或不同方案的本地偏好。横版游戏可关闭纵轴。已有游戏也可以通过 `CrownMenu.SetExtension("游戏工具", OpenMyTools)` 在王冠中添加入口。把游戏自己的函数传给第二个参数。
+配置标识用来隔离不同游戏的本地偏好。`Configure` 中的方向、按键和组合只决定初始布局。玩家进入编辑器后可以放置其他控件和键位。实际响应取决于游戏脚本读取的输入。例如可以给横版游戏加 W 键，只有游戏处理 W 时才会产生对应动作。已有游戏可以通过 `CrownMenu.SetExtension("游戏工具", OpenMyTools)` 添加专用功能入口。
 
 ## 源码和来源
 
 Unity 输入与 Android 菜单都附有源码。包自带编译好的 Java 插件。修改原生菜单后，可给 `Native~/Build.ps1` 传入本机的 `android.jar`、Unity Android Player 的 `classes.jar` 和 JDK 目录重新生成。
 
-本仓库是 Moonlight V+ 的 fork。`master` 保留上游，`unity-crown` 为独立 Unity 包。此移植针对本地键位、布局、快速隐藏与组合输入。Moonlight 社区商店的档案格式、串流协议和远端输入服务属于上游应用。组件来源与许可证见 [NOTICE](NOTICE.md) 和 [LICENSE](LICENSE.txt)。
+本仓库是 Moonlight V+ 的 fork。`master` 保留上游，`unity-crown` 为独立 Unity 包。编辑页复用上游 XML 布局、图标、卡片和日夜主题，控件运行与持久化接入本地 Unity。仓库中执行 `python Native~/build_theme.py` 可从固定的上游提交重建资源 AAR。组件来源与许可证见 [NOTICE](NOTICE.md) 和 [LICENSE](LICENSE.txt)。

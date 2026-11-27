@@ -2,17 +2,20 @@ package io.github.unitycrown;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.graphics.Rect;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.text.InputFilter;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -21,264 +24,337 @@ import android.widget.Toast;
 import com.unity3d.player.UnityPlayer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Android host for the local Unity port of the Crown layout and chord editor. */
+/** Native local-game implementation of the Moonlight V+ Crown and inspector pages. */
 public final class CrownPanel extends LinearLayout {
     private static final String OWNER="UnityCrown.Menu";
-    private static final int INK=0xfff0f4f7, ACCENT=0xff83e9ce, MUTED=0xffaebfc2;
-    private final Activity activity;
-    private final FrameLayout root;
-    private final SharedPreferences prefs;
-    private final TextView handle;
-    private ScrollView scroll;
-    private EditGrid grid;
-    private final LinearLayout actions;
-    private JSONObject state=new JSONObject();
-    private String extension="";
+    enum Page { HOME, EDITOR, INSPECTOR, ELEMENTS, PROFILES, INPUT, KEYBOARD, EXTENSION }
+    final Activity activity;
+    final CrownStyle s;
+    final FrameLayout root;
+    final LinearLayout header,body,footer;
+    final ScrollView scroller;
+    final SharedPreferences prefs;
+    JSONObject state=new JSONObject();
+    private final View collapsed;
     private View extensionView;
-    private String lastUi="";
+    private EditGrid grid;
+    private Page page=Page.HOME;
+    private String extension="",signature="";
+    private boolean open,dragging,awaitSelection;
+    private String exportField="", importCommand="";
     private float x,y,downX,downY,startX,startY;
-    private boolean dragging;
+    private int lastSelectionVersion=-1;
+    private final ControlInspector inspector;
+    private LocalKeyboard physicalKeyboard;
 
-    public static void attach(Activity activity,String state,String extension) {
-        activity.runOnUiThread(() -> {
-            if(activity.isFinishing() || activity.isDestroyed()) return;
-            FrameLayout host=activity.findViewById(android.R.id.content);
-            if(host==null) return;
-            CrownPanel menu=host.findViewWithTag(OWNER);
-            if(menu==null) menu=new CrownPanel(activity,host);
-            try { menu.state=new JSONObject(state); }
-            catch(org.json.JSONException invalid) { android.util.Log.e("UnityCrown","Invalid input state",invalid); return; }
-            menu.extension=extension;
-            menu.render();
+    public static void attach(Activity activity,String payload,String extension) {
+        activity.runOnUiThread(()->{
+            if(activity.isFinishing()||activity.isDestroyed())return;
+            FrameLayout root=activity.findViewById(android.R.id.content);
+            if(root==null)return;
+            CrownPanel panel=root.findViewWithTag(OWNER);
+            if(panel==null)panel=new CrownPanel(activity,root);
+            try{panel.update(new JSONObject(payload),extension==null?"":extension);}
+            catch(org.json.JSONException e){android.util.Log.e("UnityCrown","Invalid Crown state",e);}
         });
     }
-
-    /** Embed an app-owned native controls view in the same draggable Crown window. */
     public static void showExtension(Activity activity,View content) {
-        activity.runOnUiThread(() -> {
-            FrameLayout host=activity.findViewById(android.R.id.content);
+        activity.runOnUiThread(()->{
+            FrameLayout root=activity.findViewById(android.R.id.content);
+            CrownPanel menu=root==null?null:root.findViewWithTag(OWNER);
+            if(menu==null||content==null)return;
+            if(content.getParent()!=null && content!=menu.extensionView)return;
+            menu.extensionView=content;menu.go(Page.EXTENSION);
+        });
+    }
+    public static void openKeyboard(Activity a,boolean system){
+        a.runOnUiThread(()->{
+            FrameLayout host=a.findViewById(android.R.id.content);
             CrownPanel menu=host==null?null:host.findViewWithTag(OWNER);
-            if(menu==null || content.getParent()!=null)return;
-            menu.extensionView=content;
-            menu.scroll.setVisibility(VISIBLE);
-            menu.lastUi="";
-            menu.render();
+            if(menu==null)return;
+            if(system)menu.ime();else menu.go(Page.KEYBOARD);
         });
     }
-
-    private CrownPanel(Activity activity,FrameLayout host) {
-        super(activity);
-        this.activity=activity; root=host; setTag(OWNER);
+    static void importDocument(Activity activity,String json){
+        FrameLayout host=activity.findViewById(android.R.id.content);
+        CrownPanel menu=host==null?null:host.findViewWithTag(OWNER);
+        if(menu!=null)menu.importText(json);
+    }
+    private CrownPanel(Activity activity,FrameLayout root) {
+        super(activity);this.activity=activity;this.root=root;s=new CrownStyle(activity);setTag(OWNER);
         prefs=activity.getSharedPreferences(OWNER,Context.MODE_PRIVATE);
-        x=prefs.getFloat("x",1f); y=prefs.getFloat("y",.13f);
-        setOrientation(VERTICAL);
-        setBackground(shape(0xf5212c30,15));
-        setElevation(dp(6)); setPadding(dp(3),dp(2),dp(3),dp(2));
-        handle=make("♛","王冠菜单"); addView(handle);
-        handle.setContentDescription("王冠菜单");
-        handle.setBackground(shape(0xff245548,14));
-        handle.setOnClickListener(v -> {
-            if(scrollVisible()) close();
-            else { scroll.setVisibility(VISIBLE); send("status"); render(); }
-        });
-        handle.setOnTouchListener(this::drag);
-        scroll=new ScrollView(activity);
-        scroll.setFillViewport(false);
-        actions=new LinearLayout(activity); actions.setOrientation(VERTICAL);
-        scroll.addView(actions); addView(scroll);
-        scroll.setVisibility(GONE);
+        x=prefs.getFloat("x",1f);y=prefs.getFloat("y",.13f);
+        setOrientation(VERTICAL);setClickable(true);setElevation(s.dp(8));
+        collapsed=s.icon("ic_super_crown");s.pad(collapsed,6,6);s.bg(collapsed,"crown_header_mark_bg");
+        s.activate(collapsed,"王冠菜单",()->{go(editing()?Page.EDITOR:Page.HOME);send("status");});
+        collapsed.setOnTouchListener(this::drag);
+        addView(collapsed,new LayoutParams(s.dp(46),s.dp(46)));
+        header=s.row();addView(header,new LayoutParams(-1,-2));
+        scroller=new ScrollView(activity);scroller.setFillViewport(false);scroller.setClipToPadding(false);
+        body=s.column();scroller.addView(body);addView(scroller,new LayoutParams(-1,0,1));
+        footer=s.row();addView(footer,new LayoutParams(-1,-2));inspector=new ControlInspector(this);
         root.addView(this,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
-        addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob) -> place());
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob) -> {requestLayout();place();});
+        addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->place());
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{if(r-l!=or_-ol||b-t!=ob-ot){requestLayout();place();updateGrid();}});
+        render();
     }
-
-    @Override protected void onMeasure(int widthSpec,int heightSpec) {
-        if(scroll!=null && root!=null && scrollVisible() && root.getWidth()>0) {
-            Rect r=usable();
-            int w=Math.max(1, Math.min(dp(248),r.width()-getPaddingLeft()-getPaddingRight()));
-            actions.measure(MeasureSpec.makeMeasureSpec(w,MeasureSpec.EXACTLY),MeasureSpec.UNSPECIFIED);
-            LayoutParams lp=(LayoutParams)scroll.getLayoutParams();
-            int h=Math.max(1,Math.min(actions.getMeasuredHeight(),r.height()-dp(48)));
-            lp.width=w; lp.height=h;
+    boolean editing(){return state.optBoolean("editing",false);}
+    String selected(){return state.optString("selectedId",state.optString("selected",""));}
+    String selectedType(){return state.optString("selectedType",state.optString("type","key"));}
+    String selectedLabel(){return state.optString("selectedLabel",state.optString("label",selected()));}
+    void send(String cmd){UnityPlayer.UnitySendMessage(OWNER,"Receive",cmd);}
+    void notice(String text){Toast.makeText(activity,text,Toast.LENGTH_SHORT).show();}
+    private void update(JSONObject next,String extra){
+        boolean oldEdit=editing();String oldId=selected();
+        state=next;extension=extra;
+        int version=state.optInt("selectionVersion",-1);
+        if(open&&editing()&&((awaitSelection&&!selected().isEmpty())||
+            (oldEdit&&version!=lastSelectionVersion&&lastSelectionVersion!=-1&&!selected().isEmpty()&&
+             (page==Page.EDITOR||page==Page.ELEMENTS||!oldId.equals(selected()))))){
+            awaitSelection=false;page=Page.INSPECTOR;scroller.scrollTo(0,0);
         }
-        super.onMeasure(widthSpec,heightSpec);
-    }
-
-    private boolean scrollVisible(){return scroll!=null && scroll.getVisibility()==VISIBLE;}
-    private void close(){
-        if(extensionView!=null){actions.removeAllViews();extensionView=null;lastUi="";}
-        scroll.setVisibility(GONE);place();
-    }
-    private void send(String command){UnityPlayer.UnitySendMessage(OWNER,"Receive",command);}
-    private boolean editing(){return state.optBoolean("editing",false);}
-    private void render() {
-        handle.setText(editing() ? "♛  编辑" : "♛  王冠");
-        applyGrid();
-        if(!scrollVisible()) return;
-        String signature=state.toString()+"|"+extension;
-        if(signature.equals(lastUi)) return;
-        lastUi=signature;
-        actions.removeAllViews();
-        if(extensionView!=null){
-            add(row(),"‹  返回王冠","返回王冠",() -> {extensionView=null;lastUi="";render();});
-            if(extensionView.getParent()==null)actions.addView(extensionView,new LayoutParams(-1,-2));
-        }
-        else if(editing()) editor(); else play();
-        requestLayout();
-    }
-    private void applyGrid(){
-        if(!editing()){
-            if(grid!=null)root.removeView(grid);
-            grid=null;return;
-        }
-        if(grid==null){grid=new EditGrid(activity);root.addView(grid,root.indexOfChild(this),new FrameLayout.LayoutParams(-1,-1));}
-        View surface=findSurface(root);
-        if(surface==null || surface.getWidth()==0)return;
-        int[] a=new int[2],b=new int[2];
-        root.getLocationOnScreen(a);surface.getLocationOnScreen(b);
-        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)grid.getLayoutParams();
-        int left=b[0]-a[0],top=b[1]-a[1];
-        if(lp.width!=surface.getWidth() || lp.height!=surface.getHeight() || lp.leftMargin!=left || lp.topMargin!=top){
-            lp.width=surface.getWidth();lp.height=surface.getHeight();lp.gravity=Gravity.TOP|Gravity.LEFT;
-            lp.leftMargin=left;lp.topMargin=top;grid.setLayoutParams(lp);
+        if(open && editing() && !oldEdit && page!=Page.INSPECTOR)page=Page.EDITOR;
+        if(!editing()&&oldEdit){page=Page.HOME;awaitSelection=false;}
+        if(page==Page.INSPECTOR&&selected().isEmpty())page=Page.EDITOR;
+        lastSelectionVersion=version;String error=state.optString("error","");
+        if(!error.isEmpty()){notice(error);exportField="";awaitSelection=false;}
+        updateGrid();render();
+        if(!exportField.isEmpty()&&state.has(exportField)&&!state.optString(exportField).isEmpty()){
+            String json=state.optString(exportField);exportField="";exportChoice(json);
         }
     }
-    private static View findSurface(View view){
+    void go(Page target){
+        if(page==Page.KEYBOARD&&target!=Page.KEYBOARD&&physicalKeyboard!=null)physicalKeyboard.release();
+        open=true;page=target;signature="";scroller.scrollTo(0,0);render();
+    }
+    void closePanel(){
+        if(page==Page.KEYBOARD&&physicalKeyboard!=null)physicalKeyboard.release();
+        open=false;signature="";awaitSelection=false;extensionView=null;render();
+    }
+    void choose(String command){
+        awaitSelection=true;page=Page.INSPECTOR;send(command);
+    }
+    private void render(){
+        String key=page+"⎮"+open+"⎮"+(page==Page.KEYBOARD?String.valueOf(keys().length()):state.toString())+"⎮"+extension;
+        if(key.equals(signature))return;signature=key;
+        int oldY=scroller.getScrollY();
+        collapsed.setVisibility(open?GONE:VISIBLE);header.setVisibility(open?VISIBLE:GONE);scroller.setVisibility(open?VISIBLE:GONE);
+        header.removeAllViews();body.removeAllViews();footer.removeAllViews();footer.setVisibility(GONE);
+        if(open){
+            s.bg(this,"crown_config_panel_bg");s.pad(this,9,6);s.pad(body,4,3);
+            makeHeader();
+            switch(page){
+                case HOME:home();break;
+                case EDITOR:editor();break;
+                case ELEMENTS:elements();break;
+                case INSPECTOR:inspector.render();break;
+                case PROFILES:profiles();break;
+                case INPUT:input();break;
+                case KEYBOARD:keyboard();break;
+                case EXTENSION:
+                    if(extensionView!=null&&extensionView.getParent()==null)body.addView(extensionView,new LayoutParams(-1,-2));
+                    break;
+            }
+        }else{setBackground(null);setPadding(0,0,0,0);}
+        requestLayout();post(()->{if(open)scroller.scrollTo(0,oldY);place();});
+    }
+    private void makeHeader(){
+        String title,sub="";
+        switch(page){
+            case EDITOR:title="编辑按键布局";sub="选择控件添加到画布，或点选已有控件";break;
+            case INSPECTOR:title="控件属性";sub="调整绑定、位置和外观";break;
+            case ELEMENTS:title="当前布局";sub="选择要编辑的控件";break;
+            case PROFILES:title="王冠配置";sub="切换、管理和分享本地布局";break;
+            case INPUT:title="触控输入";break;
+            case KEYBOARD:title="虚拟键盘";break;
+            case EXTENSION:title=extension;break;
+            default:title="王冠功能菜单";sub=profileName();
+        }
+        LinearLayout text=s.column();s.pageTitle(text,title,sub);header.addView(text,s.weighted(-2));
+        if(page!=Page.HOME&&page!=Page.EDITOR)
+            header.addView(s.button("‹","返回王冠","crown_ghost_button_bg",this::back),new LayoutParams(s.dp(42),s.dp(38)));
+        header.addView(s.button("×","收起王冠菜单","crown_ghost_button_bg",this::closePanel),new LayoutParams(s.dp(42),s.dp(38)));
+    }
+    private void back(){
+        if(page==Page.INSPECTOR||page==Page.ELEMENTS)go(Page.EDITOR);
+        else if(page==Page.KEYBOARD)go(Page.INPUT);
+        else {extensionView=null;go(editing()?Page.EDITOR:Page.HOME);}
+    }
+    private void home(){
+        boolean visible=state.optBoolean("visible",true);
+        line(visible?"ic_visibility_off":"ic_visibility",visible?"隐藏屏幕按键":"显示屏幕按键","","显示或隐藏屏幕按键",()->{send("toggle");closePanel();});
+        line("ic_mouse_cute","触控输入","虚拟键盘、鼠标与触感设置","触控输入",()->go(Page.INPUT));
+        line("phc_layers","切换配置",profileName(),"切换配置",()->go(Page.PROFILES));
+        line("phc_action_edit","编辑按键布局","在画布上添加和调整控件","编辑按键布局",()->send("edit"));
+        line("ic_send_keys_cute","发送组合键","依次按下，逆序松开","发送组合键",()->picker("发送组合键","",true,b->send("tap:"+b)));
+        if(!extension.isEmpty())line("phc_settings",extension,"",extension,()->send("extension"));
+    }
+    void line(String icon,String title,String detail,String desc,Runnable action){s.addFull(body,s.line(icon,title,detail,desc,action),4);}
+    void section(String label){TextView t=s.text(label,12,s.accent(),true);s.pad(t,3,4);s.addFull(body,t,6);}
+    LinearLayout pair(){LinearLayout line=s.row();s.addFull(body,line,4);return line;}
+    void foot(String label,String desc,String style,Runnable action){
+        footer.setVisibility(VISIBLE);if(footer.getChildCount()>0)s.gap(footer,5);
+        footer.addView(s.button(label,desc,style,action),s.weighted(42));
+    }
+    private void editor(){
+        LayoutPalette.populate(this);
+        line("phc_stack","当前控件",state.optJSONArray("elements")==null?"":state.optJSONArray("elements").length()+" 个控件","当前布局控件",()->go(Page.ELEMENTS));
+        section("布局操作");
+        line("phc_layers","导入或导出布局","可复制 JSON 或选择本地文件","布局导入导出",()->transfer(false));
+        line("phc_action_reset","恢复初始布局","","还原当前配置",()->confirm("恢复当前配置的初始布局？",()->send("reset")));
+        foot("取消","取消布局修改","crown_ghost_button_bg",()->{send("cancel");go(Page.HOME);});
+        foot("保存布局","保存布局","crown_primary_button_bg",()->{send("save");go(Page.HOME);});
+    }
+    private void elements(){
+        JSONArray rows=state.optJSONArray("elements");
+        if(rows==null||rows.length()==0){line("ic_add","添加首个控件","","返回控件库",()->go(Page.EDITOR));return;}
+        for(int i=0;i<rows.length();i++){JSONObject o=rows.optJSONObject(i);if(o==null)continue;
+            String id=o.optString("id"),type=o.optString("type"),name=o.optString("label");ControlCatalog item=ControlCatalog.get(type);
+            line(item==null?"phc_key":item.icon,name,item==null?"":item.title,"选择控件 "+name,()->choose("select:"+id));}
+    }
+    JSONArray keys(){JSONArray keys=state.optJSONArray("keys");return keys==null?new JSONArray():keys;}
+    void picker(String title,String current,boolean multi,BindingPicker.Done done){
+        if(keys().length()==0){notice("按键列表尚未就绪");send("status");return;}
+        new BindingPicker(s,title,keys(),current,multi,done);
+    }
+    String profileName(){
+        JSONArray names=state.optJSONArray("profileNames"),ids=state.optJSONArray("profileIds");int active=state.optInt("profile");
+        if(ids!=null&&names!=null)for(int i=0;i<ids.length();i++)if(ids.optInt(i,-1)==active)return names.optString(i);
+        return active==1?"单手":"双手";
+    }
+    private void profiles(){
+        JSONArray ids=state.optJSONArray("profileIds"),names=state.optJSONArray("profileNames");
+        if(ids==null){ids=new JSONArray(Arrays.asList(0,1));names=new JSONArray(Arrays.asList("双手","单手"));}
+        if(names==null)names=new JSONArray();
+        int active=state.optInt("profile");
+        for(int i=0;i<ids.length();i++){
+            final int id=ids.optInt(i,i);String name=names.optString(i,"配置 "+(i+1));
+            line(id==active?"phc_action_check":"phc_layers",name,id==active?"当前配置":"",
+                id==0?"双手配置":id==1?"单手配置":"切换 "+name,()->send("profile:"+id));
+        }
+        section("管理配置");
+        line("ic_add","新建配置","从空白布局开始","新建配置",()->ask("新建配置","配置名称","",32,t->send("profileNew:"+t)));
+        line("ic_copy","复制当前配置",profileName(),"复制当前配置",()->ask("复制配置","新配置名称",profileName()+" 副本",32,t->send("profileCopy:"+t)));
+        line("phc_action_edit","重命名当前配置","","重命名配置",()->ask("重命名配置","配置名称",profileName(),32,t->send("profileRename:"+t)));
+        line("phc_stack","导入或导出配置","分享或备份 JSON","配置导入导出",()->transfer(true));
+        if(ids.length()>1)line("ic_delete","删除当前配置","","删除配置",()->confirm("删除“"+profileName()+"”？",()->send("profileDelete")));
+    }
+    boolean flag(String key,boolean fallback){
+        Object val=state.opt(key);if(val instanceof Number)return ((Number)val).intValue()!=0;
+        return state.optBoolean(key,fallback);
+    }
+    private void input(){
+        boolean touch=flag("touchEnabled",true),vibrate=flag("vibration",false);
+        line("phc_hand_tap","触控输入",touch?"已开启":"已关闭","触控输入开关",()->send("appearance:touchEnabled:"+(touch?0:1)));
+        line("ic_keyboard_cute","虚拟键盘","全屏按键面板","全屏实体键盘",()->go(Page.KEYBOARD));
+        line("phc_keyboard","系统软键盘","输入文字并发送给当前文本框","系统软键盘",this::ime);
+        line("ic_send_keys_cute","发送按键","选择按键或组合","发送按键",()->picker("发送按键","",true,b->send("tap:"+b)));
+        line("ic_rumble_cute","触控振动",vibrate?"已开启":"已关闭","触控振动",()->{
+            prefs.edit().putBoolean("haptics",!vibrate).apply();send("appearance:vibration:"+(vibrate?0:1));});
+    }
+    private void keyboard(){physicalKeyboard=new LocalKeyboard(this);physicalKeyboard.populate();}
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused&&physicalKeyboard!=null)physicalKeyboard.release();
+    }
+    private void ime(){send("textBegin");ask("系统软键盘","输入文字","",1024,t->{closePanel();send("text:"+t);});}
+    void confirm(String msg,Runnable action){s.dialog().setMessage(msg).setNegativeButton("取消",null).setPositiveButton("确定",(d,i)->action.run()).show();}
+    void ask(String title,String hint,String initial,int max,BindingPicker.Done done){
+        EditText input=new EditText(activity);input.setSingleLine(true);input.setHint(hint);input.setText(initial);input.selectAll();
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
+        input.setTextColor(s.ink());input.setHintTextColor(s.muted());s.pad(input,12,4);
+        LinearLayout box=s.column();s.pad(box,16,4);box.addView(input);
+        AlertDialog d=s.dialog().setTitle(title).setView(box).setNegativeButton("取消",null)
+            .setPositiveButton("确定",(item,i)->done.accept(input.getText().toString())).create();
+        input.requestFocus();d.getWindow();d.setOnShowListener(v->{input.requestFocus();android.view.inputmethod.InputMethodManager ime=
+            (android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);if(ime!=null)ime.showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);});
+        d.show();
+    }
+    private ClipboardManager clipboard(){return (ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);}
+    private void transfer(boolean profile){
+        s.dialog().setTitle(profile?"配置导入与导出":"布局导入与导出").setItems(new String[]{"从剪贴板导入","从文件导入","导出…"},(dialog,i)->{
+            importCommand=profile?"profileImport:":"import:";
+            if(i==0){ClipData clip=clipboard().getPrimaryClip();
+                if(clip==null||clip.getItemCount()==0){notice("剪贴板为空");return;}
+                CharSequence value=clip.getItemAt(0).getText();importText(value==null?"":value.toString());}
+            else if(i==1)LayoutFiles.choose(activity,null);
+            else{exportField=profile?"profileJson":"layoutJson";send(profile?"profileExport":"export");}
+        }).setNegativeButton("取消",null).show();
+    }
+    private void importText(String json){
+        String data=json.trim();
+        if(data.isEmpty()||data.length()>256*1024){notice("布局内容为空或过大");return;}
+        try{new JSONObject(data);}catch(org.json.JSONException invalid){notice("未能读取布局 JSON");return;}
+        String cmd=importCommand.isEmpty()?(editing()?"import:":"profileImport:"):importCommand;
+        if(cmd.equals("import:")&&!editing()){notice("请先进入布局编辑");return;}
+        confirm(cmd.equals("profileImport:")?"将此布局导入为新配置？":"将此布局导入当前草稿？",()->send(cmd+data));
+    }
+    private void exportChoice(String json){
+        s.dialog().setTitle("导出配置").setItems(new String[]{"复制 JSON","保存为文件"},(d,i)->{
+            if(i==0){clipboard().setPrimaryClip(ClipData.newPlainText("Crown layout",json));notice("布局已复制");}
+            else LayoutFiles.choose(activity,json);
+        }).setNegativeButton("取消",null).show();
+    }
+    private static View surface(View view){
         if(view instanceof android.view.SurfaceView)return view;
-        if(view instanceof android.view.ViewGroup){
-            android.view.ViewGroup group=(android.view.ViewGroup)view;
-            for(int i=0;i<group.getChildCount();i++){View s=findSurface(group.getChildAt(i));if(s!=null)return s;}
-        }
+        if(view instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)view;
+            for(int i=0;i<g.getChildCount();i++){View target=surface(g.getChildAt(i));if(target!=null)return target;}}
         return null;
     }
-    private void play() {
-        LinearLayout row=row();
-        int profile=state.optInt("profile");
-        add(row,"双手","双手配置",() -> send("profile0")).setTextColor(profile==0?ACCENT:MUTED);
-        add(row,"单手","单手配置",() -> send("profile1")).setTextColor(profile==1?ACCENT:MUTED);
-        boolean visible=state.optBoolean("visible",true);
-        add(row(),visible?"隐藏屏幕按键":"显示屏幕按键","显示或隐藏屏幕按键",() -> {send("toggle");close();});
-        row=row();
-        add(row,"编辑布局","编辑按键布局",() -> {send("edit");close();});
-        add(row,"组合键","设置一键组合",() -> send("editCombo0"));
-        if(!extension.isEmpty()) add(row(),extension,extension,() -> {close();send("extension");});
+    private void updateGrid(){
+        if(!editing()){if(grid!=null)root.removeView(grid);grid=null;return;}
+        if(grid==null){grid=new EditGrid(activity);root.addView(grid,root.indexOfChild(this),new FrameLayout.LayoutParams(-1,-1));}
+        View player=surface(root);if(player==null||player.getWidth()==0)return;
+        int[] a=new int[2],b=new int[2];root.getLocationOnScreen(a);player.getLocationOnScreen(b);
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)grid.getLayoutParams();
+        int l=b[0]-a[0],t=b[1]-a[1];
+        if(lp.width!=player.getWidth()||lp.height!=player.getHeight()||lp.leftMargin!=l||lp.topMargin!=t){
+            lp.width=player.getWidth();lp.height=player.getHeight();lp.leftMargin=l;lp.topMargin=t;lp.gravity=Gravity.TOP|Gravity.LEFT;grid.setLayoutParams(lp);}
+        int logical=state.optInt("gridWidth",32);
+        grid.setSpacing(logical<=1?0:logical*player.getHeight()/(float)Math.max(1,state.optInt("canvasHeight",1080)));
     }
-    private void editor() {
-        String label=state.optString("selected","");
-        if(label.isEmpty()) {
-            add(row(),"点选或拖动屏幕按键","返回选择按键",this::close);
-        } else {
-            String binding=state.optString("binding","");
-            if(!state.optString("selectedLabel","").isEmpty()) label=state.optString("selectedLabel");
-            String title=binding.isEmpty()?label:label+"  ·  "+binding.replace(","," + ");
-            add(row(),title,"当前选择",this::close).setTextColor(ACCENT);
-        }
-        if(state.optBoolean("bindable",true) && !label.isEmpty())
-            add(row(),state.optBoolean("combo")?"编辑组合键":"更改绑定","编辑选中按键绑定",this::bindings);
-        LinearLayout row=row();
-        adjust(row,"大小",state.optInt("size",100),"size");
-        row=row(); adjust(row,"透明度",state.optInt("opacity",65),"opacity");
-        row=row();
-        add(row,"组合 1","选中组合一",() -> send("selectCombo0"));
-        add(row,"组合 2","选中组合二",() -> send("selectCombo1"));
-        row=row();
-        add(row,"保存","保存布局",() -> {send("save");close();}).setTextColor(ACCENT);
-        add(row,"取消","取消布局修改",() -> {send("cancel");close();});
-        add(row,"还原","还原当前配置",() -> new AlertDialog.Builder(activity)
-            .setMessage("将当前配置恢复为初始布局？").setNegativeButton("取消",null)
-            .setPositiveButton("还原", (d,i) -> send("reset")).show());
-    }
-    private void adjust(LinearLayout row,String label,int val,String cmd) {
-        add(row,"−","减小"+label,() -> send(cmd+"-"));
-        TextView value=make(label+" "+val+"%",label); value.setTextSize(13); value.setClickable(false);
-        row.addView(value,new LayoutParams(dp(106),dp(42)));
-        add(row,"+","增大"+label,() -> send(cmd+"+"));
-    }
-    private String[] keys(){
-        JSONArray a=state.optJSONArray(state.optBoolean("combo")?"keys":"actionKeys");
-        if(a==null || a.length()==0) return new String[]{"W","A","S","D","Shift","Space","Q","E","C","Esc"};
-        String[] choices=new String[a.length()];
-        for(int i=0;i<choices.length;i++) choices[i]=a.optString(i);
-        return choices;
-    }
-    private void bindings() {
-        String[] keys=keys();
-        AlertDialog.Builder builder=new AlertDialog.Builder(activity);
-        if(!state.optBoolean("combo")) {
-            builder.setTitle("选择按键").setItems(keys,(d,i) -> send("bind:"+keys[i]))
-                .setNegativeButton("取消",null).show();
-            return;
-        }
-        String initial=state.optString("binding","");
-        ArrayList<String> chosen=new ArrayList<>();
-        if(!initial.isEmpty()) chosen.addAll(Arrays.asList(initial.split(",")));
-        boolean[] checked=new boolean[keys.length];
-        for(int i=0;i<keys.length;i++) checked[i]=chosen.contains(keys[i]);
-        AlertDialog dialog=builder.setTitle("组合键 · 按选择顺序触发")
-            .setMultiChoiceItems(keys,checked,(d,i,on) -> {
-                if(!on) chosen.remove(keys[i]);
-                else if(chosen.size()<5) chosen.add(keys[i]);
-                else {
-                    ((AlertDialog)d).getListView().setItemChecked(i,false);
-                    Toast.makeText(activity,"最多可选 5 个键",Toast.LENGTH_SHORT).show();
-                }
-            })
-            .setNegativeButton("取消",null).setPositiveButton("应用",null).create();
-        dialog.setOnShowListener(e -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if(chosen.isEmpty()){Toast.makeText(activity,"请选择至少一个按键",Toast.LENGTH_SHORT).show();return;}
-            send("chord:"+android.text.TextUtils.join(",",chosen));dialog.dismiss();
-        }));dialog.show();
-    }
-
-    private LinearLayout row() {
-        LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER);
-        actions.addView(row,new LayoutParams(-1,-2));return row;
-    }
-    private TextView add(LinearLayout row,String text,String desc,Runnable run) {
-        TextView b=make(text,desc);row.addView(b,new LayoutParams(0,dp(42),1f));b.setOnClickListener(v->run.run());return b;
-    }
-    private TextView make(String text,String desc) {
-        TextView b=new TextView(activity); b.setGravity(Gravity.CENTER); b.setText(text); b.setContentDescription(desc);
-        b.setTextColor(INK); b.setTextSize(15); b.setMinWidth(dp(46));b.setHeight(dp(44));b.setSingleLine(true);
-        b.setPadding(dp(6),0,dp(6),0);b.setClickable(true);return b;
-    }
-    private GradientDrawable shape(int color,int radius) {
-        GradientDrawable drawable=new GradientDrawable();drawable.setColor(color);drawable.setCornerRadius(dp(radius));return drawable;
-    }
-    private int dp(int v){return Math.round(v*activity.getResources().getDisplayMetrics().density);}
-    private Rect usable() {
+    private Rect usable(){
         Rect r=new Rect();root.getWindowVisibleDisplayFrame(r);
-        int[] origin=new int[2];root.getLocationOnScreen(origin);r.offset(-origin[0],-origin[1]);
+        int[] p=new int[2];root.getLocationOnScreen(p);r.offset(-p[0],-p[1]);
         if(!r.intersect(0,0,root.getWidth(),root.getHeight()))r.set(0,0,root.getWidth(),root.getHeight());
         WindowInsets wi=Build.VERSION.SDK_INT>=23?root.getRootWindowInsets():null;
-        if(Build.VERSION.SDK_INT>=28 && wi!=null && wi.getDisplayCutout()!=null) {
-            android.view.DisplayCutout c=wi.getDisplayCutout();
-            r.left=Math.max(r.left,c.getSafeInsetLeft());r.top=Math.max(r.top,c.getSafeInsetTop());
-            r.right=Math.min(r.right,root.getWidth()-c.getSafeInsetRight());r.bottom=Math.min(r.bottom,root.getHeight()-c.getSafeInsetBottom());
-        }
-        r.inset(dp(5),dp(5));return r;
+        if(Build.VERSION.SDK_INT>=28&&wi!=null&&wi.getDisplayCutout()!=null){android.view.DisplayCutout c=wi.getDisplayCutout();
+            r.left=Math.max(r.left,c.getSafeInsetLeft());r.right=Math.min(r.right,root.getWidth()-c.getSafeInsetRight());
+            r.top=Math.max(r.top,c.getSafeInsetTop());r.bottom=Math.min(r.bottom,root.getHeight()-c.getSafeInsetBottom());}
+        return r;
     }
-    private void place() {
-        if(getWidth()==0 || root.getWidth()==0)return;
-        Rect r=usable();setX(r.left+x*Math.max(0,r.width()-getWidth()));setY(r.top+y*Math.max(0,r.height()-getHeight()));
+    @Override protected void onMeasure(int w,int h){
+        if(!open||root==null||root.getWidth()==0){super.onMeasure(w,h);return;}
+        Rect r=usable();boolean dock=editing();boolean narrow=r.width()<s.dp(480);
+        int width=dock?(narrow?r.width():Math.max(s.dp(255),r.width()/2)):(page==Page.KEYBOARD?r.width():Math.round(r.width()*.81f));
+        int height=dock||page==Page.KEYBOARD?r.height():Math.round(r.height()*.88f);
+        super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(1,Math.min(width,r.width())),MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(Math.max(1,height),MeasureSpec.EXACTLY));
     }
-    private boolean drag(View v,MotionEvent e) {
+    private void place(){
+        if(getWidth()==0||root.getWidth()==0)return;
+        Rect r=usable();
+        if(open){setX(editing()?r.right-getWidth():r.left+(r.width()-getWidth())*.5f);
+            setY(r.top+(r.height()-getHeight())*.5f);}
+        else{setX(r.left+x*Math.max(0,r.width()-getWidth()));setY(r.top+y*Math.max(0,r.height()-getHeight()));}
+    }
+    private boolean drag(View v,MotionEvent e){
         float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
         switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN:
-                dragging=false;downX=e.getRawX();downY=e.getRawY();startX=getX();startY=getY();return true;
+            case MotionEvent.ACTION_DOWN:dragging=false;downX=e.getRawX();downY=e.getRawY();startX=getX();startY=getY();return true;
             case MotionEvent.ACTION_MOVE:
                 if(Math.hypot(dx,dy)>ViewConfiguration.get(activity).getScaledTouchSlop())dragging=true;
-                if(dragging){Rect r=usable();x=clamp((startX+dx-r.left)/Math.max(1,r.width()-getWidth()));
-                    y=clamp((startY+dy-r.top)/Math.max(1,r.height()-getHeight()));place();}
+                if(dragging){Rect r=usable();x=Math.max(0,Math.min(1,(startX+dx-r.left)/Math.max(1,r.width()-getWidth())));
+                    y=Math.max(0,Math.min(1,(startY+dy-r.top)/Math.max(1,r.height()-getHeight())));place();}
                 return true;
             case MotionEvent.ACTION_UP:
                 if(dragging)prefs.edit().putFloat("x",x).putFloat("y",y).apply();else v.performClick();return true;
             default:return true;
         }
     }
-    private static float clamp(float v){return Math.max(0f,Math.min(1f,v));}
 }

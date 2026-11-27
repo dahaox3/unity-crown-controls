@@ -47,6 +47,11 @@ namespace UnityCrown
                 panel.CallStatic("attach",activity,state,extensionLabel);
         }
 
+        internal static void RefreshState()
+        {
+            if(instance!=null)instance.Refresh("status");
+        }
+
         private void OnApplicationFocus(bool focused)
         {
             if (focused && instance == this) Refresh("status");
