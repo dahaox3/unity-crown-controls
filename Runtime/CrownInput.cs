@@ -88,7 +88,11 @@ namespace UnityCrown
             InitializeProfiles();
             font=LoadFont(out chinese); roundSprite=CreateRoundSprite();
             blocker=ImageChild("Input shield",transform,false,true); blocker.color=Color.clear; Stretch(blocker.rectTransform);
+            var layer=new GameObject("Crown faces",typeof(RectTransform),typeof(CanvasGroup));
+            layer.transform.SetParent(transform,false);Stretch((RectTransform)layer.transform);
+            facesLayer=layer.GetComponent<CanvasGroup>();
             Rebuild();
+            if(!string.IsNullOrEmpty(lastWindowMetrics))ApplyWindowMetrics(lastWindowMetrics);
         }
         static CrownLayout Defaults(int id)
         {
@@ -156,6 +160,7 @@ namespace UnityCrown
         }
         void Rebuild()
         {
+            changedFaces.Clear();replaceWindowLayout=true;
             foreach(var f in faces) { f.image.gameObject.SetActive(false); Destroy(f.image.gameObject); }
             faces.Clear();
             virtualAxisNames.Clear();
@@ -166,7 +171,7 @@ namespace UnityCrown
             {
                 if(e.Analog) {virtualAxisNames.Add(e.axisX);virtualAxisNames.Add(e.axisY);}
                 var go = new GameObject(e.id, typeof(RectTransform), typeof(CanvasRenderer), typeof(CrownControlGraphic));
-                go.transform.SetParent(transform, false);
+                go.transform.SetParent(facesLayer.transform,false);
                 var f=new Face{element=e,image=go.GetComponent<CrownControlGraphic>()};
                 f.text=TextChild(f.image.transform);
                 f.text.resizeTextForBestFit=true; f.text.resizeTextMinSize=5;
@@ -198,6 +203,7 @@ namespace UnityCrown
         }
         void Visibility()
         {
+            replaceWindowLayout=true;
             hidden.Clear();
             foreach(var id in closedGroups) HideChildren(Active.Find(id));
             foreach(var f in faces)
@@ -213,6 +219,7 @@ namespace UnityCrown
         }
         void LateUpdate()
         {
+            FlushWindowLayout();
             if (performanceLabels.Count == 0 || !Active.visible || draft != null)
             {
                 performanceFrames = 0;
@@ -224,12 +231,12 @@ namespace UnityCrown
             if (interval < .75f) return;
             float fps = (performanceFrames-1)/interval;
             string label = string.Format(CultureInfo.InvariantCulture,"{0:0} FPS · {1:0.0} ms",fps,1000f/fps);
-            foreach (var face in performanceLabels) face.text.text=label;
+            foreach (var face in performanceLabels){face.text.text=label;MarkFace(face);}
             performanceFrames=0;
         }
         void Layout(bool report)
         {
-            safe=Screen.safeArea;
+            safe=windowCanvas?windowSafe:Screen.safeArea;
             if(safe.width<1 || safe.height<1)safe=new Rect(0,0,Screen.width,Screen.height);
             foreach(var f in faces) Place(f);
             if(!report || Screen.width<=0 || Screen.height<=0)return;
@@ -242,23 +249,25 @@ namespace UnityCrown
             }
             Debug.Log(output+" profile="+profile+" visible="+Active.visible+" editing="+(draft!=null)+" cjk="+chinese);
         }
-        static string Norm(Vector2 p){return string.Format(CultureInfo.InvariantCulture,"{0:F4},{1:F4}",p.x/Screen.width,1f-p.y/Screen.height);}
+        string Norm(Vector2 p){return string.Format(CultureInfo.InvariantCulture,"{0:F4},{1:F4}",p.x/(windowCanvas?windowWidth:Screen.width),1f-p.y/(windowCanvas?windowHeight:Screen.height));}
         void Place(Face f)
         {
             var e=f.element;
-            float unit=Mathf.Min(safe.height,safe.width/1.5f),size=unit*(e.Directional?.16f:e.home==1?.166f:.128f)*e.size*.01f;
+            Rect bounds=ElementArea(e);
+            float unit=Mathf.Min(bounds.height,bounds.width/1.5f),size=unit*(e.Directional?.16f:e.home==1?.166f:.128f)*e.size*.01f;
             Vector2 dims=e.Directional?new Vector2(size*(e.vertical?1.7f:2f),size*(e.vertical?1.7f:1f)):
                 e.type=="trackpad"?new Vector2(size*2.8f,size*1.9f):Vector2.one*(e.type=="wheel"?size*2.4f:size);
-            if(e.width>0) dims.x=e.width*CanvasUnit;
-            if(e.height>0) dims.y=e.height*CanvasUnit;
-            dims=Vector2.Min(dims,safe.size*.92f);
+            float sizeUnit=bounds.height/1080f;
+            if(e.width>0) dims.x=e.width*sizeUnit;
+            if(e.height>0) dims.y=e.height*sizeUnit;
+            dims=Vector2.Min(dims,bounds.size*.92f);
             float margin=unit*.013f;
-            Vector2 min=safe.min+dims*.5f+Vector2.one*margin,max=safe.max-dims*.5f-Vector2.one*margin;
+            Vector2 min=bounds.min+dims*.5f+Vector2.one*margin,max=bounds.max-dims*.5f-Vector2.one*margin;
             Vector2 point;
             if(e.x<0 && e.home>=0) {
                 var locations=profile==0?Two:One;
                 var o=e.home<locations.Length?locations[e.home]:new Vector2(-.14f-((e.home-9)%6)*.15f,.78f+((e.home-9)/6)*.14f);
-                point=new Vector2((o.x<0?safe.xMax:safe.xMin)+o.x*unit,safe.yMin+o.y*unit);
+                point=new Vector2((o.x<0?bounds.xMax:bounds.xMin)+o.x*unit,bounds.yMin+o.y*unit);
             } else point=new Vector2(Mathf.Lerp(min.x,max.x,e.x),Mathf.Lerp(min.y,max.y,e.y));
             point=Vector2.Min(max,Vector2.Max(min,point)); f.rect=new Rect(point-dims*.5f,dims);
             var rt=f.image.rectTransform;rt.anchorMin=rt.anchorMax=Vector2.zero;rt.pivot=Vector2.one*.5f;rt.sizeDelta=dims;rt.anchoredPosition=point;
@@ -269,10 +278,11 @@ namespace UnityCrown
         }
         void Paint(Face f)
         {
+            MarkFace(f);
             var e=f.element;
             bool invisible=e.Invisible && draft==null && f.fingers==0;
             float alpha=invisible?0f:Active.opacity*.01f;
-            bool active=f.fingers>0 || f.latch;
+            bool active=f.fingers>0 || f.latch || (draft!=null && editArmed && selected==e.id);
             var shape=(CrownControlGraphic)f.image;
             shape.Apply(e, active, alpha, CanvasUnit, draft!=null, draft!=null && e.id==selected);
             var ink=ReadColor(active?e.pressedTextColor:e.textColor,Color.white); ink.a*=alpha;
@@ -288,6 +298,13 @@ namespace UnityCrown
         }
         void SetFacePosition(Face f,Vector2 point)
         {
+            if(windowCanvas && !f.element.windowPosition){
+                f.element.windowPosition=true;
+                if(Mathf.Abs(playerArea.height-windowSafe.height)>.5f){
+                    f.element.width=Mathf.Max(1,Mathf.RoundToInt(f.rect.width/CanvasUnit));
+                    f.element.height=Mathf.Max(1,Mathf.RoundToInt(f.rect.height/CanvasUnit));
+                }
+            }
             var padding=f.rect.size*.5f+Vector2.one*(Mathf.Min(safe.height,safe.width/1.5f)*.013f);
             f.element.x=Mathf.InverseLerp(safe.xMin+padding.x,safe.xMax-padding.x,point.x);
             f.element.y=Mathf.InverseLerp(safe.yMin+padding.y,safe.yMax-padding.y,point.y);

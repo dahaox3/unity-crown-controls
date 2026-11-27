@@ -45,6 +45,7 @@ public final class CrownPanel extends LinearLayout {
     private View extensionView;
     private View backdrop;
     private EditGrid grid;
+    private final WindowControls windowControls;
     private Page page=Page.HOME;
     private String extension="",signature="";
     private boolean open,dragging,awaitSelection;
@@ -83,6 +84,15 @@ public final class CrownPanel extends LinearLayout {
             if(system)menu.ime();else menu.go(Page.KEYBOARD);
         });
     }
+    public static void setTouchLayout(Activity a,String json){
+        a.runOnUiThread(()->{
+            FrameLayout host=a.findViewById(android.R.id.content);
+            CrownPanel menu=host==null?null:host.findViewWithTag(OWNER);
+            if(menu==null)return;
+            try{menu.windowControls.update(new JSONObject(json));}
+            catch(org.json.JSONException bad){android.util.Log.e("UnityCrown","Invalid control layout",bad);}
+        });
+    }
     static void importDocument(Activity activity,String json){
         FrameLayout host=activity.findViewById(android.R.id.content);
         CrownPanel menu=host==null?null:host.findViewWithTag(OWNER);
@@ -102,13 +112,15 @@ public final class CrownPanel extends LinearLayout {
         scroller=new ScrollView(activity);scroller.setFillViewport(false);scroller.setClipToPadding(false);
         body=s.column();scroller.addView(body);addView(scroller,new LayoutParams(-1,0,1));
         footer=s.row();addView(footer,new LayoutParams(-1,-2));inspector=new ControlInspector(this);
+        windowControls=new WindowControls(root);
+        root.addView(windowControls,new FrameLayout.LayoutParams(-1,-1));
         root.addView(this,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         root.addView(collapsed,new FrameLayout.LayoutParams(s.dp(46),s.dp(46),Gravity.TOP|Gravity.LEFT));
         collapsed.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{
             if(l!=ol||t!=ot||r!=or_||b!=ob){v.invalidate();root.postInvalidateOnAnimation();}
         });
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{if(r-l!=or_-ol||b-t!=ob-ot){endDrag(true,false);place();updateGrid();}});
-        getViewTreeObserver().addOnGlobalLayoutListener(this::place);
+        getViewTreeObserver().addOnGlobalLayoutListener(()->{windowControls.measureViewport(interactiveArea());updateGrid();place();});
         render();
     }
     boolean editing(){return state.optBoolean("editing",false);}
@@ -338,14 +350,19 @@ public final class CrownPanel extends LinearLayout {
     private void updateGrid(){
         if(!editing()){if(grid!=null)root.removeView(grid);grid=null;return;}
         if(grid==null){grid=new EditGrid(activity);root.addView(grid,root.indexOfChild(this),new FrameLayout.LayoutParams(-1,-1));}
-        View player=surface(root);if(player==null||player.getWidth()==0)return;
-        int[] a=new int[2],b=new int[2];root.getLocationOnScreen(a);player.getLocationOnScreen(b);
+        Rect area;
+        if(windowControls.active())area=windowControls.available();
+        else {
+            View player=surface(root);if(player==null||player.getWidth()==0)return;
+            int[] a=new int[2],b=new int[2];root.getLocationOnScreen(a);player.getLocationOnScreen(b);
+            int l=b[0]-a[0],t=b[1]-a[1];area=new Rect(l,t,l+player.getWidth(),t+player.getHeight());
+        }
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)grid.getLayoutParams();
-        int l=b[0]-a[0],t=b[1]-a[1];
-        if(lp.width!=player.getWidth()||lp.height!=player.getHeight()||lp.leftMargin!=l||lp.topMargin!=t){
-            lp.width=player.getWidth();lp.height=player.getHeight();lp.leftMargin=l;lp.topMargin=t;lp.gravity=Gravity.TOP|Gravity.LEFT;grid.setLayoutParams(lp);}
+        int l=area.left-root.getPaddingLeft(),t=area.top-root.getPaddingTop();
+        if(lp.width!=area.width()||lp.height!=area.height()||lp.leftMargin!=l||lp.topMargin!=t){
+            lp.width=area.width();lp.height=area.height();lp.leftMargin=l;lp.topMargin=t;lp.gravity=Gravity.TOP|Gravity.LEFT;grid.setLayoutParams(lp);}
         int logical=state.optInt("gridWidth",32);
-        grid.setSpacing(logical<=1?0:logical*player.getHeight()/(float)Math.max(1,state.optInt("canvasHeight",1080)));
+        grid.setSpacing(logical<=1?0:logical*area.height()/(float)Math.max(1,state.optInt("canvasHeight",1080)));
     }
     private Rect usable(){
         Rect r=new Rect();root.getWindowVisibleDisplayFrame(r);
@@ -357,26 +374,46 @@ public final class CrownPanel extends LinearLayout {
             r.top=Math.max(r.top,c.getSafeInsetTop());r.bottom=Math.min(r.bottom,root.getHeight()-c.getSafeInsetBottom());}
         return r;
     }
-    private Rect handleArea(){
-        Rect r=usable();
-        int rw=root.getWidth(),rh=root.getHeight();
-        r.intersect(root.getPaddingLeft(),root.getPaddingTop(),rw-root.getPaddingRight(),rh-root.getPaddingBottom());
+    private Rect interactiveArea(){
+        Rect r=new Rect(0,0,root.getWidth(),root.getHeight());
         WindowInsets wi=Build.VERSION.SDK_INT>=23?root.getRootWindowInsets():null;
         if(wi!=null){
-            int left=wi.getStableInsetLeft(),top=wi.getStableInsetTop(),right=wi.getStableInsetRight(),bottom=wi.getStableInsetBottom();
-            if(Build.VERSION.SDK_INT>=29){
-                android.graphics.Insets gestures=wi.getSystemGestureInsets();
-                left=Math.max(left,gestures.left);top=Math.max(top,gestures.top);
-                right=Math.max(right,gestures.right);bottom=Math.max(bottom,gestures.bottom);
+            int left=0,top=0,right=0,bottom=0;
+            if(Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets bars=wi.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());
+                left=bars.left;top=bars.top;right=bars.right;bottom=bars.bottom;
+            }else{
+                int flags=root.getSystemUiVisibility()|root.getRootView().getSystemUiVisibility();
+                if((flags&SYSTEM_UI_FLAG_HIDE_NAVIGATION)==0){left=wi.getSystemWindowInsetLeft();right=wi.getSystemWindowInsetRight();bottom=wi.getSystemWindowInsetBottom();}
+                if((flags&SYSTEM_UI_FLAG_FULLSCREEN)==0)top=wi.getSystemWindowInsetTop();
             }
             View window=root.getRootView();int[] offset=new int[2],origin=new int[2];
             root.getLocationInWindow(offset);window.getLocationInWindow(origin);
             r.intersect(origin[0]-offset[0]+left,origin[1]-offset[1]+top,
                 origin[0]-offset[0]+window.getWidth()-right,origin[1]-offset[1]+window.getHeight()-bottom);
         }
+        return r;
+    }
+    private Rect handleArea(){
+        Rect r=interactiveArea();
         int size=s.dp(46),gap=s.dp(12);
         r.inset(Math.max(0,Math.min(gap,(r.width()-size)/2)),Math.max(0,Math.min(gap,(r.height()-size)/2)));
         return r;
+    }
+    private void avoidCutout(Rect area,Rect handle){
+        if(Build.VERSION.SDK_INT<28)return;
+        WindowInsets wi=root.getRootWindowInsets();if(wi==null||wi.getDisplayCutout()==null)return;
+        int[] offset=new int[2];root.getLocationInWindow(offset);
+        for(Rect windowHole:wi.getDisplayCutout().getBoundingRects()){
+            Rect hole=new Rect(windowHole);hole.offset(-offset[0],-offset[1]);
+            if(!Rect.intersects(handle,hole))continue;
+            int up=hole.top-handle.bottom,down=hole.bottom-handle.top;
+            boolean canUp=handle.top+up>=area.top,canDown=handle.bottom+down<=area.bottom;
+            if(canUp||canDown){handle.offset(0,canUp&&(!canDown||-up<down)?up:down);continue;}
+            int left=hole.left-handle.right,right=hole.right-handle.left;
+            if(handle.left+left>=area.left)handle.offset(left,0);
+            else if(handle.right+right<=area.right)handle.offset(right,0);
+        }
     }
     @Override public WindowInsets onApplyWindowInsets(WindowInsets insets){
         WindowInsets result=super.onApplyWindowInsets(insets);post(this::place);return result;
@@ -403,6 +440,7 @@ public final class CrownPanel extends LinearLayout {
         }else{
             w=Math.min(s.dp(46),r.width());h=Math.min(s.dp(46),r.height());
             l=r.left+Math.round(x*(r.width()-w));t=r.top+Math.round(y*(r.height()-h));
+            Rect handle=new Rect(l,t,l+w,t+h);avoidCutout(r,handle);l=handle.left;t=handle.top;
         }
         View target=open?this:collapsed;
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)target.getLayoutParams();

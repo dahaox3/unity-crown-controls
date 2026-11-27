@@ -14,6 +14,7 @@ namespace UnityCrown
         public string normalColor = "888888F0", pressedColor = "FF6B9DFF", fillColor = "FFFFFF00";
         public string textColor = "FFFFFFFF", pressedTextColor = "FFFFFFFF";
         public bool horizontal = true, vertical = true, pointerMode;
+        public bool windowPosition;
         public string axisX="Horizontal", axisY="Vertical";
         public bool axisKeys=true;
         public string[] bindings, members = new string[0];

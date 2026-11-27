@@ -37,7 +37,8 @@ namespace UnityCrown
 
         void ResizeFace(Face face, Vector2 initialDimensionsPx, float factor)
         {
-            var dims = initialDimensionsPx * (factor / CanvasUnit);
+            float unit = Mathf.Max(1f, ElementArea(face.element).height) / 1080f;
+            var dims = initialDimensionsPx * (factor / unit);
             face.element.width = Mathf.Clamp(Mathf.RoundToInt(dims.x), 24, 8192);
             face.element.height = Mathf.Clamp(Mathf.RoundToInt(dims.y), 24, 8192);
             Place(face);
@@ -151,12 +152,14 @@ namespace UnityCrown
                 {
                     var element = face.element;
                     if (!all && element.id != selectedId) continue;
-                    var centre = face.rect.center;
+                    var centre = windowCanvas ? GamePoint(face.rect.center) : face.rect.center;
                     int x = Mathf.Clamp(Mathf.RoundToInt(centre.x)-1,0,Screen.width-3);
                     int y = Mathf.Clamp(Mathf.RoundToInt(centre.y)-1,0,Screen.height-3);
-                    patch.ReadPixels(new Rect(x,y,3,3),0,0,false);
                     float luminance = 0;
-                    foreach (var pixel in patch.GetPixels()) luminance += pixel.grayscale;
+                    if(!windowCanvas || playerArea.Contains(face.rect.center)){
+                        patch.ReadPixels(new Rect(x,y,3,3),0,0,false);
+                        foreach (var pixel in patch.GetPixels()) luminance += pixel.grayscale;
+                    }
                     bool light = luminance/9f > .48f;
                     element.normalColor = light ? "28232CFF" : "F8F4F9FF";
                     element.textColor = light ? "231F26FF" : "FFFFFFFF";

@@ -92,7 +92,10 @@ namespace UnityCrown
                     string id=Guid.NewGuid().ToString("N");
                     var fresh=verb=="add" ? CrownElement.New(value,id) : e==null?null:e.Copy();
                     if(fresh==null){error="请选择有效的控件";return;}
-                    fresh.id=id;fresh.home=-1;fresh.x=verb=="duplicate" && e.x>=0?Mathf.Clamp01(e.x+.05f):.5f;
+                    fresh.id=id;fresh.home=-1;
+                    if(verb=="add")fresh.windowPosition=true;
+                    // The inspector occupies the right side in landscape; begin inside its exposed canvas.
+                    fresh.x=verb=="duplicate" && e.x>=0?Mathf.Clamp01(e.x+.05f):.25f;
                     fresh.y=verb=="duplicate" && e.y>=0?Mathf.Clamp01(e.y-.05f):.5f;
                     draft.elements.Add(fresh);selected=pendingPlace=id;selectionVersion++;Rebuild();return;
                 case "select":

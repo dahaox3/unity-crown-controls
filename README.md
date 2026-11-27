@@ -7,7 +7,7 @@
 在 Unity Package Manager 选择 **Add package from git URL**，输入：
 
 ```text
-https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.1
+https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.2
 ```
 
 目标环境为 Unity 2022.3 LTS 和 Android，使用 uGUI 与传统 Input Manager。把 **Active Input Handling** 设为 **Input Manager (Old)** 或 **Both**。在包详情的 **Samples** 里导入 **Input Demo**，打开示例场景并构建到 Android 即可试用。
@@ -16,7 +16,8 @@ https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.1
 
 - 点王冠打开菜单，进入 **编辑按键布局**。选择 **新增普通按钮**，点画布确定位置，打开属性页选择键盘、鼠标或手柄绑定。可以添加多个相同的键，也可以删光默认按键，从空白布局开始。
 - 控件库还提供开关、可移动按钮、十字键、数字和模拟摇杆、隐形摇杆、组合键、轮盘与分组按钮。组合键按顺序按下，抬起时逆序释放。分组可以控制一批按键的显隐。
-- 在画布上拖动或双指缩放。打开控件属性可精确调整 X、Y、宽、高、图层、圆角、边框和颜色，修改显示文本、复制或删除控件。完成属性编辑后，保存布局。
+- 在编辑画布上，开启 **长按移动按键** 后，按住控件再拖到目标位置。关闭后可以直接拖动。双指可缩放，也可以在属性页调整位置、尺寸、图层和颜色。完成后点 **保存布局**。
+- 横屏游戏的 Unity 画面居中留边时，王冠和虚拟按键都可以放进两侧黑边。旧布局按原游戏画面定位，拖动过的按键会记住新的全屏位置。
 - 在 **切换配置** 里新建、复制、命名和管理布局。支持用本地文件或剪贴板交换 Unity 王冠配置。旧版的单手、双手档案会迁移。Moonlight V+ 的社区配置使用另一套文件格式。
 
 ## 接入游戏

@@ -10,14 +10,16 @@ namespace UnityCrown
         {
             internal Face face;
             internal int finger, partition;
-            internal bool worldLeft,worldRight,used,editOwner;
+            internal bool worldLeft,worldRight,used,editOwner,external;
+            internal long eventStart,eventTime;
             internal float started;
             internal bool dragging,dragCancelled;
             internal Vector2 start,last,offset;
             internal int dx,dy;
             internal void Reset(int id,Vector2 p)
             {
-                face=null;finger=id;partition=-1;worldLeft=worldRight=used=editOwner=false;
+                face=null;finger=id;partition=-1;worldLeft=worldRight=used=editOwner=external=false;
+                eventStart=eventTime=0;
                 start=last=p;offset=Vector2.zero;dx=dy=0;started=Time.unscaledTime;dragging=dragCancelled=false;
             }
         }
@@ -38,6 +40,7 @@ namespace UnityCrown
         bool leftDown,rightDown,leftUp,rightUp;
         Vector2 pointer,mouseMove,scroll;
         int pinchFinger=-1;
+        bool editArmed;
         float pinchDistance;
         Vector2 pinchSize;
         bool usedHaptic;
@@ -134,7 +137,7 @@ namespace UnityCrown
         void SetRight(Contact c,Vector2 p)
         {
             if(rightFinger>=0)return;
-            c.worldRight=true;rightFinger=c.finger;rightDown=true;SetPointer(p);
+            c.worldRight=true;rightFinger=c.finger;rightDown=true;SetPointer(GamePoint(c,p));
             if(!rightReported){rightReported=true;Debug.Log("[UnityCrown] Touch right pointer down");}
         }
         void SetPointer(Vector2 p)
@@ -149,9 +152,11 @@ namespace UnityCrown
         }
         void Begin(Contact c,Vector2 p)
         {
-            var f=Hit(p);c.face=f;
+            // The Android compositor owns all control touches when a separate window canvas is active.
+            var f=windowCanvas && !c.external?null:Hit(p);c.face=f;
             if(draft!=null)
             {
+                if(windowCanvas && !c.external)return;
                 if(editFinger>=0){
                     Contact first;
                     if(pinchFinger<0 && contacts.TryGetValue(editFinger,out first) && first.face!=null){
@@ -162,14 +167,19 @@ namespace UnityCrown
                 }
                 if(f==null && pendingPlace!=""){f=faces.Find(face=>face.element.id==pendingPlace);c.face=f;if(f!=null)PositionFace(f,p);}
                 pendingPlace="";
-                if(f!=null){editFinger=c.finger;c.editOwner=true;c.offset=f.rect.center-p;selected=f.element.id;selectionVersion++;foreach(var face in faces)Paint(face);CrownMenu.RefreshState();}
+                if(f!=null){
+                    editFinger=c.finger;c.editOwner=true;c.offset=f.rect.center-p;selected=f.element.id;editArmed=!draft.longPressMove;
+                    foreach(var face in faces)Paint(face);
+                    // Replacing the native inspector under a live pointer can cancel the captured gesture.
+                    // Notify it after UP; the active canvas shows the selection immediately.
+                }
                 return;
             }
             if(f==null){
                 if(rightModes>0 || rightLatch){
                     foreach(var other in contacts.Values)if(other.face!=null && other.face.element.pointerMode)other.used=true;
                     SetRight(c,p);
-                }else if(leftFinger<0){leftFinger=c.finger;c.worldLeft=true;leftDown=true;SetPointer(p);}
+                }else if(leftFinger<0){leftFinger=c.finger;c.worldLeft=true;leftDown=true;SetPointer(GamePoint(c,p));}
                 return;
             }
             var e=f.element;
@@ -209,20 +219,25 @@ namespace UnityCrown
                     if(contacts.TryGetValue(c.finger==pinchFinger?editFinger:pinchFinger,out other))
                         ResizeFace(f,pinchSize,Vector2.Distance(p,other.last)/pinchDistance);
                 } else if(c.editOwner && !c.dragCancelled){
-                    if(!draft.longPressMove || Time.unscaledTime-c.started>=.35f)c.dragging=true;
-                    else if(Vector2.Distance(c.start,p)>Mathf.Max(8f,Screen.dpi*.08f))c.dragCancelled=true;
-                    if(c.dragging)PositionFace(f,p+c.offset);
+                    ArmEdit(c);
+                    if(editArmed && (c.dragging || (p-c.start).sqrMagnitude>1f)){
+                        c.dragging=true;PositionFace(f,p+c.offset);
+                    }
                 }
                 return;
             }
-            if(c.worldLeft || c.worldRight){SetPointer(p);return;}
+            if(c.worldLeft || c.worldRight){SetPointer(GamePoint(c,p));return;}
             if(f==null)return;
             var e=f.element;
             if(e.Directional){MoveStick(c,p);return;}
-            if(e.type=="wheel"){c.partition=Sector(f,p);((CrownControlGraphic)f.image).PreviewSector(c.partition);return;}
+            if(e.type=="wheel"){
+                int sector=Sector(f,p);
+                if(sector!=c.partition){c.partition=sector;((CrownControlGraphic)f.image).PreviewSector(sector);MarkFace(f);}
+                return;
+            }
             if(e.type=="move" || e.type=="trackpad"){
                 if((p-c.start).sqrMagnitude>36f)c.used=true;
-                if(e.type=="move" || c.used || c.dragging)Relative(p-c.last);
+                if(e.type=="move" || c.used || c.dragging)Relative(GameDelta(c,p-c.last));
             }
             if(e.pointerMode && !c.used && (p-c.start).sqrMagnitude>f.rect.width*f.rect.width*.12f){c.used=true;SetRight(c,p);}
         }
@@ -230,7 +245,12 @@ namespace UnityCrown
         {
             if(draft!=null){
                 if(c.finger==pinchFinger)pinchFinger=-1;
-                if(c.editOwner){editFinger=-1;pinchFinger=-1;CrownMenu.RefreshState();}
+                if(c.editOwner){
+                    editFinger=-1;pinchFinger=-1;editArmed=false;
+                    if(!cancelled && !c.dragging && !c.dragCancelled)selectionVersion++;
+                    if(c.face!=null)Paint(c.face);
+                    if(!cancelled)CrownMenu.RefreshState();
+                }
                 return;
             }
             if(c.worldLeft){leftFinger=-1;leftUp=true;c.worldLeft=false;}
@@ -273,7 +293,22 @@ namespace UnityCrown
             }
             Paint(f);
         }
-        void Shield(){if(blocker!=null)blocker.gameObject.SetActive(draft!=null || quarantine || rightModes>0 || rightLatch);}
+        void Shield(){windowStateDirty=true;if(blocker!=null)blocker.gameObject.SetActive(draft!=null || quarantine || rightModes>0 || rightLatch);}
+        void ArmEdit(Contact c)
+        {
+            if(editArmed || !c.editOwner || c.dragCancelled || draft==null)return;
+            float elapsed=Time.unscaledTime-c.started;
+            if(c.external)elapsed=Mathf.Max(elapsed,(c.eventTime-c.eventStart)*.001f);
+            if(draft.longPressMove && elapsed<.25f)return;
+            editArmed=true;Paint(c.face);
+        }
+        void TrackpadHold(Contact c)
+        {
+            if(draft!=null || c.face==null || c.face.element.type!="trackpad" || c.dragging || c.used)return;
+            float elapsed=Time.unscaledTime-c.started;
+            if(c.external)elapsed=Mathf.Max(elapsed,(c.eventTime-c.eventStart)*.001f);
+            if(elapsed>=.30f){c.dragging=true;Sequence(c.face.outputs[0],true);}
+        }
         void Sample()
         {
             if(frame==Time.frameCount)return;frame=Time.frameCount;
@@ -284,11 +319,15 @@ namespace UnityCrown
             foreach(var keys in pulses)Sequence(keys,false);pulses.Clear();
             KeyboardFrame();
             while(queuedTaps.Count>0)Pulse(queuedTaps.Dequeue());
-            if(Screen.safeArea.width>0 && Screen.safeArea!=safe)Layout(true);
-            int count=Input.touchCount;hadTouches=count>0;
+            if(!windowCanvas && Screen.safeArea.width>0 && Screen.safeArea!=safe)Layout(true);
+            PumpWindowEvents();
+            if(nativeFingerCount>0)foreach(var e in contacts.Values)if(e.external)TrackpadHold(e);
+            Contact editContact;
+            if(editFinger>=0 && contacts.TryGetValue(editFinger,out editContact))ArmEdit(editContact);
+            int count=Input.touchCount;hadTouches=count>0 || nativeFingerCount>0 || leftDown || rightDown || leftUp || rightUp;
             if(quarantine){if(count==0){quarantine=false;Shield();}return;}
             if(count==0){
-                if(contacts.Count>0){foreach(var c in contacts.Values){End(c,c.last,true);contactPool.Push(c);}contacts.Clear();}
+                DropMissingUnityContacts();
                 return;
             }
             for(int i=0;i<count;i++){
@@ -298,19 +337,25 @@ namespace UnityCrown
                     if(end)continue;
                     c=contactPool.Count>0?contactPool.Pop():new Contact();c.Reset(t.fingerId,t.position);contacts.Add(t.fingerId,c);Begin(c,t.position);
                 }else if(t.phase==TouchPhase.Moved)Move(c,t.position);
-                if(!end && draft==null && c.face!=null && c.face.element.type=="trackpad" &&
-                    !c.dragging && !c.used && Time.unscaledTime-c.started>=.30f){
-                    c.dragging=true;Sequence(c.face.outputs[0],true);
-                }
+                if(!end)TrackpadHold(c);
                 c.last=t.position;
-                if(end){End(c,t.position,t.phase==TouchPhase.Canceled);contacts.Remove(t.fingerId);contactPool.Push(c);}
+                if(end){
+                    if(t.phase==TouchPhase.Ended && c.editOwner)Move(c,t.position);
+                    End(c,t.position,t.phase==TouchPhase.Canceled);contacts.Remove(t.fingerId);contactPool.Push(c);
+                }
             }
         }
         void ReleaseAll(bool suppress)
         {
             foreach(var pair in held)pendingUp.Add(pair.Key);
             held.Clear();pressed.Clear();released.Clear();pulses.Clear();queuedTaps.Clear();keyboardEvents.Clear();keyboardHeld.Clear();
-            foreach(var c in contacts.Values)contactPool.Push(c);contacts.Clear();
+            foreach(var c in contacts.Values){if(c.external)ignoredWindowFingers.Add(c.finger);contactPool.Push(c);}contacts.Clear();
+            while(windowEvents.Count>0){
+                var pending=windowEvents.Dequeue();
+                if(pending.phase=='d')ignoredWindowFingers.Add(pending.finger);
+                if(pending.phase=='u' || pending.phase=='c')ignoredWindowFingers.Remove(pending.finger);
+            }
+            nativeFingerCount=0;editArmed=false;
             leftFinger=rightFinger=editFinger=pinchFinger=-1;rightModes=0;leftDown=rightDown=rightLatch=false;
             foreach(var f in faces){f.axis=Vector2.zero;f.latch=false;f.fingers=0;if(f.element.type=="wheel")((CrownControlGraphic)f.image).PreviewSector(-1);Paint(f);}
             quarantine=suppress && Input.touchCount>0;Shield();
@@ -324,6 +369,7 @@ namespace UnityCrown
             if(roundSprite!=null){Destroy(roundSprite.texture);Destroy(roundSprite);}
             if(chinese && font!=null)Destroy(font);
             if(hapticView!=null)hapticView.Dispose();
+            if(canvasPanel!=null)canvasPanel.Dispose();
         }
         static TouchControls Current(){if(instance==null)Install();if(instance!=null)instance.Sample();return instance;}
         static bool IsMouse(KeyCode k){return k>=KeyCode.Mouse0 && k<=KeyCode.Mouse6;}

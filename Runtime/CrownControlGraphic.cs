@@ -15,6 +15,7 @@ namespace UnityCrown
         float radius, thickness, scale = 1;
         bool elliptic, cross, editing, selected;
         int wheelCount,activeSector=-1;
+        internal int ActiveSector { get { return activeSector; } }
         static readonly Vector2[] CrossCorners = {
             new Vector2(-1,3),new Vector2(1,3),new Vector2(1,1),new Vector2(3,1),
             new Vector2(3,-1),new Vector2(1,-1),new Vector2(1,-3),new Vector2(-1,-3),

@@ -38,6 +38,11 @@ namespace UnityCrown
             Refresh(command);
         }
 
+        [Preserve]
+        public void CanvasViewport(string message) { TouchControls.SetWindowMetrics(message); }
+        [Preserve]
+        public void CanvasTouch(string message) { TouchControls.WindowInput(message); }
+
         private void Refresh(string command)
         {
             string state = TouchControls.Crown(command);
