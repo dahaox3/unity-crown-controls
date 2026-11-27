@@ -100,9 +100,10 @@ namespace UnityCrown
                     if (profileIndex.entries.Count == 1) { error = "至少保留一个配置"; break; }
                     int index = profileIndex.entries.IndexOf(current);
                     profileIndex.entries.RemoveAt(index);
-                    profiles.Remove(profile);
-                    PlayerPrefs.DeleteKey(preference + profile + ".layout");
                     ActivateProfile(profileIndex.entries[Math.Min(index, profileIndex.entries.Count - 1)].id);
+                    profiles.Remove(current.id);
+                    PlayerPrefs.DeleteKey(preference + current.id + ".layout");
+                    PlayerPrefs.Save();
                     break;
                 case "profileExport":
                     exportedProfile = JsonUtility.ToJson(new SharedProfile {
