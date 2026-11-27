@@ -46,36 +46,43 @@ namespace UnityCrown.Samples
         {
             if (title == null)
             {
-                title = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold };
-                line = new GUIStyle(GUI.skin.label) { fontSize = 16 };
+                title = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold };
+                line = new GUIStyle(GUI.skin.label) { fontSize = 14 };
                 active = new GUIStyle(line);
                 active.normal.textColor = new Color(0.38f, 0.94f, 0.71f);
             }
 
-            float scale = Mathf.Clamp(Mathf.Min(Screen.width / 700f, Screen.height / 390f), 0.65f, 2.5f);
+            Rect safe = Screen.safeArea;
+            if (safe.width <= 0 || safe.height <= 0)
+                safe = new Rect(0, 0, Screen.width, Screen.height);
+
+            const float width = 350f;
+            const float height = 83f;
+            float scale = Mathf.Min(safe.width * 0.47f / width, safe.height * 0.23f / height);
+            float left = safe.xMin + safe.width * 0.01f;
+            float top = Screen.height - safe.yMax + safe.height * 0.01f;
             Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-            const float width = 430;
-            float x = Mathf.Max(4f, (Screen.width / scale - width) / 2f);
-            GUILayout.BeginArea(new Rect(x, 8, width, 200));
-            GUILayout.Label("Crown Input Demo", title);
-            GUILayout.Label(string.Format("Horizontal  {0:0.00}       Vertical  {1:0.00}",
+            GUI.matrix = Matrix4x4.TRS(new Vector3(left, top, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+
+            GUI.Label(new Rect(0, 0, 103, 21), "Input demo", title);
+            GUI.Label(new Rect(105, 0, 245, 21), string.Format("Horizontal {0:0.00}    Vertical {1:0.00}",
                 TouchControls.GetAxis("Horizontal"), TouchControls.GetAxis("Vertical")), line);
-            GUILayout.BeginHorizontal();
-            foreach (var key in Keys)
-                GUILayout.Label(key == KeyCode.LeftShift ? "Shift" : key.ToString(), TouchControls.GetKey(key) ? active : line);
-            GUILayout.EndHorizontal();
-            ShowCombo("W + D", KeyCode.W, KeyCode.D);
-            ShowCombo("Shift + W", KeyCode.LeftShift, KeyCode.W);
-            GUILayout.Label(lastEvent, line);
-            GUILayout.EndArea();
+            for (int i = 0; i < Keys.Length; i++)
+            {
+                KeyCode key = Keys[i];
+                GUI.Label(new Rect(i * 48f, 20, 48, 20), key == KeyCode.LeftShift ? "Shift" : key.ToString(),
+                    TouchControls.GetKey(key) ? active : line);
+            }
+            ShowCombo(new Rect(0, 40, 145, 20), "W+D", KeyCode.W, KeyCode.D);
+            ShowCombo(new Rect(146, 40, 200, 20), "Shift+W", KeyCode.LeftShift, KeyCode.W);
+            GUI.Label(new Rect(0, 60, width, 21), lastEvent, line);
             GUI.matrix = previous;
         }
 
-        private void ShowCombo(string name, KeyCode first, KeyCode second)
+        private void ShowCombo(Rect bounds, string name, KeyCode first, KeyCode second)
         {
             bool pressed = TouchControls.GetKey(first) && TouchControls.GetKey(second);
-            GUILayout.Label(name + (pressed ? "   held" : "   idle"), pressed ? active : line);
+            GUI.Label(bounds, name + (pressed ? "  held" : "  idle"), pressed ? active : line);
         }
     }
 }
