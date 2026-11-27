@@ -14,12 +14,19 @@ namespace UnityCrown
         public string normalColor = "888888F0", pressedColor = "FF6B9DFF", fillColor = "FFFFFF00";
         public string textColor = "FFFFFFFF", pressedTextColor = "FFFFFFFF";
         public bool horizontal = true, vertical = true, pointerMode;
+        public string axisX="Horizontal", axisY="Vertical";
+        public bool axisKeys=true;
         public string[] bindings, members = new string[0];
 
         internal bool Directional { get { return type == "stick" || type=="digitalStick" || type == "dpad" || type == "invisibleStick" || type == "invisibleDpad"; } }
         internal bool Invisible { get { return type == "invisibleStick" || type == "invisibleDpad"; } }
         internal bool Analog { get { return type == "stick" || type == "invisibleStick"; } }
         internal bool Unbound { get { return type=="keyboard" || type=="ime" || type=="performance" || type=="group"; } }
+        internal static bool ValidAxis(string value)
+        {
+            return !string.IsNullOrWhiteSpace(value) && value.Length<=48 && value.IndexOf(',')<0 &&
+                   !Array.Exists(value.ToCharArray(),char.IsControl);
+        }
         internal string Title { get { return !string.IsNullOrEmpty(label) ? label : type == "combo" ? string.Join("+",bindings) :
             Directional ? (horizontal && vertical ? "Stick" : horizontal ? "A/D" : "W/S") :
             type=="keyboard"?"Keyboard":type=="ime"?"IME":type == "performance" ? "FPS" : type == "group" ? "Group" : type == "wheel" ? "Wheel" : type == "trackpad" ? "Trackpad" : bindings[0]; } }
@@ -37,6 +44,7 @@ namespace UnityCrown
             }
             else if (e.Unbound) e.bindings = new string[0];
             else e.bindings = new[] {kind == "mouse" || kind == "trackpad" || kind == "move" ? "LMB" : "Space"};
+            if(kind=="key"){e.bindings[0]="A";e.width=e.height=100;}
             return e;
         }
         internal CrownElement Copy()
@@ -138,6 +146,12 @@ namespace UnityCrown
                     float.IsNaN(e.x) || float.IsNaN(e.y) || e.x < -1 || e.y < -1 || e.x>1 || e.y>1 ||
                     (e.x<0)!=(e.y<0) || e.home < -1 || e.home > 1024 || e.bindings==null || e.members==null) return false;
                 int n=e.bindings.Length;
+                if(e.Analog){
+                    if(string.IsNullOrEmpty(e.axisX) && string.IsNullOrEmpty(e.axisY)){
+                        e.axisX="Horizontal";e.axisY="Vertical";e.axisKeys=true;
+                    }
+                    if(!CrownElement.ValidAxis(e.axisX) || !CrownElement.ValidAxis(e.axisY) || e.axisX==e.axisY)return false;
+                }
                 if(e.Unbound ? n!=0 : e.type=="combo" ? n<1 || n>5 :
                     e.type=="wheel" ? n<2 || n>16 : e.Directional ? n!=4 : n!=1) return false;
                 if(e.type=="combo")

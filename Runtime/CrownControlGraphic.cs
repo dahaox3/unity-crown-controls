@@ -13,11 +13,19 @@ namespace UnityCrown
         readonly Vector2[] outer = new Vector2[PointCount], inner = new Vector2[PointCount];
         Color stroke, fill;
         float radius, thickness, scale = 1;
-        bool elliptic, editing, selected;
+        bool elliptic, cross, editing, selected;
+        int wheelCount,activeSector=-1;
+        static readonly Vector2[] CrossCorners = {
+            new Vector2(-1,3),new Vector2(1,3),new Vector2(1,1),new Vector2(3,1),
+            new Vector2(3,-1),new Vector2(1,-1),new Vector2(1,-3),new Vector2(-1,-3),
+            new Vector2(-1,-1),new Vector2(-3,-1),new Vector2(-3,1),new Vector2(-1,1)
+        };
 
         internal void Apply(CrownElement element, bool active, float opacity, float unit, bool edit, bool pick)
         {
-            elliptic = element.Analog || element.type == "wheel";
+            cross=element.type=="dpad";
+            wheelCount=element.type=="wheel"?element.bindings.Length:0;
+            elliptic = element.Directional && !cross || element.type == "wheel";
             editing = edit;
             selected = pick;
             scale = unit;
@@ -29,10 +37,16 @@ namespace UnityCrown
             fill.a *= opacity;
             SetVerticesDirty();
         }
+        internal void PreviewSector(int sector)
+        {
+            if(activeSector==sector)return;
+            activeSector=sector;SetVerticesDirty();
+        }
 
         internal bool ContainsPoint(Rect rect, Vector2 point)
         {
             if (!rect.Contains(point)) return false;
+            if(cross)return Mathf.Abs(point.x-rect.center.x)<=rect.width/6 || Mathf.Abs(point.y-rect.center.y)<=rect.height/6;
             if (elliptic)
             {
                 Vector2 v = point-rect.center;
@@ -55,6 +69,8 @@ namespace UnityCrown
             if (rect.width <= 0 || rect.height <= 0) return;
             float band = Mathf.Min(thickness, Mathf.Min(rect.width,rect.height)*.5f);
             Rect inset = Rect.MinMaxRect(rect.xMin+band,rect.yMin+band,rect.xMax-band,rect.yMax-band);
+            if(cross)DrawCross(mesh,rect,band);
+            else {
             Outline(outer,rect,radius);
             Outline(inner,inset,Mathf.Max(0,radius-band));
             int centre = mesh.currentVertCount;
@@ -66,6 +82,8 @@ namespace UnityCrown
                 mesh.AddTriangle(centre,centre+1+next,centre+1+i);
                 if (band > 0) Quad(mesh,inner[i],outer[i],outer[next],inner[next],stroke);
             }
+            }
+            if(wheelCount>0)DrawWheel(mesh,rect);
             if (!editing) return;
             for (int i = 0; i < 4; i++)
             {
@@ -82,6 +100,41 @@ namespace UnityCrown
                     Quad(mesh,start-normal,start+normal,end+normal,end-normal,selected?Accent:Marker);
                 }
                 if (selected) Disc(mesh,a,Mathf.Max(3,7*scale),Accent);
+            }
+        }
+        void DrawWheel(VertexHelper mesh,Rect rect)
+        {
+            float step=2*Mathf.PI/wheelCount;
+            Vector2 radii=rect.size*.48f;
+            for(int i=0;i<wheelCount;i++){
+                float angle=(i-.5f)*step;
+                Vector2 ray=Vector2.Scale(radii,new Vector2(Mathf.Sin(angle),Mathf.Cos(angle)));
+                Vector2 start=rect.center+.28f*ray,end=rect.center+ray;
+                Vector2 normal=new Vector2(-ray.y,ray.x).normalized*Mathf.Max(.7f,scale);
+                Quad(mesh,start-normal,start+normal,end+normal,end-normal,stroke);
+                if(i!=activeSector)continue;
+                var shade=stroke;shade.a*=.48f;
+                for(int segment=0;segment<12;segment++){
+                    float next=angle+step*(segment+1)/12f,prev=angle+step*segment/12f;
+                    Vector2 a=Vector2.Scale(radii,new Vector2(Mathf.Sin(prev),Mathf.Cos(prev)));
+                    Vector2 b=Vector2.Scale(radii,new Vector2(Mathf.Sin(next),Mathf.Cos(next)));
+                    Quad(mesh,rect.center+a*.28f,rect.center+a,rect.center+b,rect.center+b*.28f,shade);
+                }
+            }
+        }
+        void DrawCross(VertexHelper mesh,Rect rect,float band)
+        {
+            int center=mesh.currentVertCount;
+            Vertex(mesh,rect.center,fill);
+            Vector2 size=rect.size/6f;
+            for(int i=0;i<CrossCorners.Length;i++)Vertex(mesh,rect.center+Vector2.Scale(CrossCorners[i],size),fill);
+            for(int i=0;i<CrossCorners.Length;i++){
+                int next=(i+1)%CrossCorners.Length;
+                mesh.AddTriangle(center,center+i+1,center+next+1);
+                if(band<=0)continue;
+                Vector2 a=rect.center+Vector2.Scale(CrossCorners[i],size),b=rect.center+Vector2.Scale(CrossCorners[next],size);
+                Vector2 d=(b-a).normalized, normal=new Vector2(d.y,-d.x)*Mathf.Min(band,Mathf.Min(size.x,size.y));
+                Quad(mesh,a,b,b+normal,a+normal,stroke);
             }
         }
         static Vector2 Corner(int i)

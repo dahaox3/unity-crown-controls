@@ -14,6 +14,8 @@ namespace UnityCrown
     internal sealed partial class CrownState
     {
         public int profile, size, opacity, selectionVersion;
+        public string axisX="", axisY="";
+        public bool axisKeys;
         public bool visible,editing,combo,bindable;
         public string selected="",selectedId="",type="",selectedType="",label="",selectedLabel="",binding="",error="",layoutJson="";
         public string[] keys,actionKeys,bindings,members;
@@ -110,6 +112,9 @@ namespace UnityCrown
                     draft.elements.Remove(e);
                     foreach(var group in draft.elements)if(group.type=="group")group.members=Array.FindAll(group.members,id2=>id2!=selected);
                     closedGroups.Remove(selected);selected="";pendingPlace="";selectionVersion++;Rebuild();return;
+                case "place":
+                    if(e==null){error="请先选择控件";return;}
+                    pendingPlace=selected;return;
                 case "status":case "export":case "requestImport":return;
                 case "opacity+":case "opacity-":
                     draft.opacity=Mathf.Clamp(draft.opacity+(verb=="opacity+"?10:-10),25,100);Layout(false);return;
@@ -146,6 +151,16 @@ namespace UnityCrown
                     int old=e.bindings.Length;Array.Resize(ref e.bindings,count);
                     for(int i=old;i<count;i++)e.bindings[i]="Alpha"+((i+1)%10);
                     Rebuild();return;
+                case "axes":
+                    string[] axes=value.Split(',');
+                    if(axes.Length!=2 || !e.Analog || !CrownElement.ValidAxis(axes[0]) || !CrownElement.ValidAxis(axes[1]) ||
+                       axes[0].Trim()==axes[1].Trim()){error="请选择两个不同的有效轴名";return;}
+                    e.axisX=axes[0].Trim();e.axisY=axes[1].Trim();
+                    e.axisKeys=e.axisX=="Horizontal" && e.axisY=="Vertical";
+                    Rebuild();return;
+                case "axisKeys":
+                    if(!e.Analog || value!="0" && value!="1"){error="无效的摇杆按键模式";return;}
+                    e.axisKeys=value=="1";Rebuild();return;
                 case "members":
                     if(e.type!="group"){error="请选择分组控件";return;}
                     var members=string.IsNullOrEmpty(value)?Empty:value.Split(',');
@@ -169,6 +184,7 @@ namespace UnityCrown
                 state.selectedId=e.id;state.type=state.selectedType=e.type;
                 state.selected=state.label=state.selectedLabel=e.Title;
                 state.binding=string.Join(",",e.bindings);
+                if(e.Analog){state.axisX=e.axisX;state.axisY=e.axisY;state.axisKeys=e.axisKeys;}
             }
             FillProfiles(state);FillAppearance(state);return state;
         }

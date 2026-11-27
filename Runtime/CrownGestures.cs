@@ -27,6 +27,7 @@ namespace UnityCrown
         readonly HashSet<KeyCode> pressed=new HashSet<KeyCode>(),released=new HashSet<KeyCode>(),pendingUp=new HashSet<KeyCode>();
         readonly HashSet<KeyCode> loggedDown=new HashSet<KeyCode>(),loggedUp=new HashSet<KeyCode>();
         readonly HashSet<string> reportedChords=new HashSet<string>();
+        readonly HashSet<string> virtualAxisNames=new HashSet<string>(),missingPhysicalAxes=new HashSet<string>();
         readonly Queue<KeyCode[]> queuedTaps=new Queue<KeyCode[]>();
         readonly List<KeyCode[]> pulses=new List<KeyCode[]>();
         struct HostKey {internal KeyCode key;internal bool down;}
@@ -119,7 +120,9 @@ namespace UnityCrown
                 if(Mathf.Abs(axis.x)<.45f*Mathf.Abs(axis.y))axis.x=0;
                 if(Mathf.Abs(axis.y)<.45f*Mathf.Abs(axis.x))axis.y=0;
             }
-            AxisKey(f,ref c.dx,Direction(axis.x),0,2);AxisKey(f,ref c.dy,Direction(axis.y),3,1);
+            if(!e.Analog || e.axisKeys){
+                AxisKey(f,ref c.dx,Direction(axis.x),0,2);AxisKey(f,ref c.dy,Direction(axis.y),3,1);
+            }else {c.dx=Direction(axis.x);c.dy=Direction(axis.y);}
             f.axis=e.Analog?axis:new Vector2(c.dx,c.dy);Paint(f);
         }
         int Sector(Face f,Vector2 pos)
@@ -142,7 +145,7 @@ namespace UnityCrown
         void Relative(Vector2 delta)
         {
             if(!hasPosition){pointer=new Vector2(Screen.width,Screen.height)*.5f;hasPosition=true;}
-            SetPointer(pointer+delta);holdPointer=true;
+            SetPointer(pointer+delta);holdPointer=true;physicalAtRelative=Input.mousePosition;
         }
         void Begin(Contact c,Vector2 p)
         {
@@ -183,12 +186,14 @@ namespace UnityCrown
                     foreach(var other in contacts.Values)if(other!=c && other.face!=null && hidden.Contains(other.face.element.id)){End(other,other.last,true);other.face=null;}
                     foreach(var face in faces)if(face.latch && hidden.Contains(face.element.id)){Sequence(face.outputs[0],false);face.latch=false;Paint(face);}
                     break;
-                case "wheel":c.partition=Sector(f,p);break;
+                case "wheel":c.partition=Sector(f,p);((CrownControlGraphic)f.image).PreviewSector(c.partition);break;
                 case "combo":Chord(f,true);break;
                 case "toggle":f.latch=!f.latch;Sequence(f.outputs[0],f.latch);break;
-                case "trackpad":break;
+                case "trackpad":Relative(Vector2.zero);break;
+                case "move":Relative(Vector2.zero);Sequence(f.outputs[0],true);break;
                 case "mouse":
                     if(e.pointerMode){rightModes++;Shield();break;}
+                    Relative(Vector2.zero);
                     Sequence(f.outputs[0],true);break;
                 default:Sequence(f.outputs[0],true);break;
             }
@@ -214,8 +219,11 @@ namespace UnityCrown
             if(f==null)return;
             var e=f.element;
             if(e.Directional){MoveStick(c,p);return;}
-            if(e.type=="wheel"){c.partition=Sector(f,p);return;}
-            if(e.type=="move" || e.type=="trackpad"){Relative(p-c.last);if((p-c.start).sqrMagnitude>36f)c.used=true;}
+            if(e.type=="wheel"){c.partition=Sector(f,p);((CrownControlGraphic)f.image).PreviewSector(c.partition);return;}
+            if(e.type=="move" || e.type=="trackpad"){
+                if((p-c.start).sqrMagnitude>36f)c.used=true;
+                if(e.type=="move" || c.used || c.dragging)Relative(p-c.last);
+            }
             if(e.pointerMode && !c.used && (p-c.start).sqrMagnitude>f.rect.width*f.rect.width*.12f){c.used=true;SetRight(c,p);}
         }
         void End(Contact c,Vector2 p,bool cancelled)
@@ -230,7 +238,11 @@ namespace UnityCrown
             var f=c.face;if(f==null || draft!=null)return;
             f.fingers=Mathf.Max(0,f.fingers-1);
             var e=f.element;
-            if(e.Directional){AxisKey(f,ref c.dx,0,0,2);AxisKey(f,ref c.dy,0,3,1);f.axis=Vector2.zero;}
+            if(holdPointer && (e.type=="move" || e.type=="trackpad"))physicalAtRelative=Input.mousePosition;
+            if(e.Directional){
+                if(!e.Analog || e.axisKeys){AxisKey(f,ref c.dx,0,0,2);AxisKey(f,ref c.dy,0,3,1);}
+                c.dx=c.dy=0;f.axis=Vector2.zero;
+            }
             else switch(e.type){
                 case "group":case "toggle":case "performance":break;
                 case "ime":case "keyboard":
@@ -242,8 +254,12 @@ namespace UnityCrown
                             panel.CallStatic("openKeyboard",activity,system);
                     }
                     break;
-                case "trackpad":if(!cancelled && !c.used)Pulse(f.outputs[0]);break;
+                case "trackpad":
+                    if(c.dragging)Sequence(f.outputs[0],false);
+                    else if(!cancelled && !c.used)Pulse(f.outputs[0]);
+                    break;
                 case "wheel":
+                    ((CrownControlGraphic)f.image).PreviewSector(-1);
                     int part=Sector(f,p);if(!cancelled && part>=0)Pulse(f.outputs[part]);break;
                 case "combo":Chord(f,false);break;
                 case "mouse":
@@ -282,6 +298,10 @@ namespace UnityCrown
                     if(end)continue;
                     c=contactPool.Count>0?contactPool.Pop():new Contact();c.Reset(t.fingerId,t.position);contacts.Add(t.fingerId,c);Begin(c,t.position);
                 }else if(t.phase==TouchPhase.Moved)Move(c,t.position);
+                if(!end && draft==null && c.face!=null && c.face.element.type=="trackpad" &&
+                    !c.dragging && !c.used && Time.unscaledTime-c.started>=.30f){
+                    c.dragging=true;Sequence(c.face.outputs[0],true);
+                }
                 c.last=t.position;
                 if(end){End(c,t.position,t.phase==TouchPhase.Canceled);contacts.Remove(t.fingerId);contactPool.Push(c);}
             }
@@ -292,7 +312,7 @@ namespace UnityCrown
             held.Clear();pressed.Clear();released.Clear();pulses.Clear();queuedTaps.Clear();keyboardEvents.Clear();keyboardHeld.Clear();
             foreach(var c in contacts.Values)contactPool.Push(c);contacts.Clear();
             leftFinger=rightFinger=editFinger=pinchFinger=-1;rightModes=0;leftDown=rightDown=rightLatch=false;
-            foreach(var f in faces){f.axis=Vector2.zero;f.latch=false;f.fingers=0;Paint(f);}
+            foreach(var f in faces){f.axis=Vector2.zero;f.latch=false;f.fingers=0;if(f.element.type=="wheel")((CrownControlGraphic)f.image).PreviewSector(-1);Paint(f);}
             quarantine=suppress && Input.touchCount>0;Shield();
         }
         void Update(){Sample();}
@@ -315,8 +335,23 @@ namespace UnityCrown
         public static bool GetMouseButton(int b){var p=Current();if(p==null)return Input.GetMouseButton(b);return !p.Mask && (p.held.ContainsKey((KeyCode)((int)KeyCode.Mouse0+b)) || b==0&&p.leftFinger>=0 || b==1&&p.rightFinger>=0 || (b!=0||!p.hadTouches)&&Input.GetMouseButton(b));}
         public static bool GetMouseButtonDown(int b){var p=Current();if(p==null)return Input.GetMouseButtonDown(b);return !p.Mask && (p.pressed.Contains((KeyCode)((int)KeyCode.Mouse0+b)) || b==0&&p.leftDown || b==1&&p.rightDown || (b!=0||!p.hadTouches)&&Input.GetMouseButtonDown(b));}
         public static bool GetMouseButtonUp(int b){var p=Current();if(p==null)return Input.GetMouseButtonUp(b);return !p.Mask && (p.released.Contains((KeyCode)((int)KeyCode.Mouse0+b)) || b==0&&p.leftUp || b==1&&p.rightUp || (b!=0||!p.hadTouches)&&Input.GetMouseButtonUp(b));}
-        public static Vector3 mousePosition {get{var p=Current();return p!=null&&(p.Mask||p.hadTouches||p.holdPointer) ? p.hasPosition?(Vector3)p.pointer:new Vector3(-1,-1) : Input.mousePosition;}}
+        public static Vector3 mousePosition
+        {
+            get {
+                var p=Current();Vector3 physical=Input.mousePosition;
+                if(p==null)return physical;
+                return p.PointerPosition(physical,Input.mousePresent,Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1));
+            }
+        }
         bool holdPointer;
+        Vector2 physicalAtRelative;
+        Vector3 PointerPosition(Vector3 physical,bool mousePresent,bool mousePressed)
+        {
+            if(holdPointer && !hadTouches && mousePresent &&
+               (((Vector2)physical-physicalAtRelative).sqrMagnitude>.0625f || mousePressed))holdPointer=false;
+            if(!Mask && !hadTouches && !holdPointer)return physical;
+            return hasPosition?(Vector3)pointer:new Vector3(-1,-1);
+        }
         void Haptic()
         {
             if(!Active.vibration)return;
@@ -334,22 +369,39 @@ namespace UnityCrown
             if(Mask)return 0;
             if(name=="Mouse ScrollWheel" && scroll.y!=0)return physical+.1f*scroll.y;
             if(name=="Mouse X" || name=="Mouse Y"){float v=name=="Mouse X"?mouseMove.x:mouseMove.y;return v!=0?v:physical;}
-            bool x=name=="Horizontal";if(!x && name!="Vertical")return physical;
-            float current=0;var plus=x?KeyCode.D:KeyCode.W;var minus=x?KeyCode.A:KeyCode.S;
+            bool standard=name=="Horizontal" || name=="Vertical";
+            if(!standard && !virtualAxisNames.Contains(name))return physical;
+            float current=0;var plus=name=="Horizontal"?KeyCode.D:KeyCode.W;var minus=name=="Horizontal"?KeyCode.A:KeyCode.S;
             int plusStick=0,minusStick=0;
             foreach(var c in contacts.Values){
                 if(c.face==null || !c.face.element.Directional)continue;
-                var f=c.face;float v=x?f.axis.x:f.axis.y;
+                var f=c.face;var e=f.element;
+                bool x=name==(e.Analog?e.axisX:"Horizontal");
+                if(!x && name!=(e.Analog?e.axisY:"Vertical"))continue;
+                if(x?!e.horizontal:!e.vertical)continue;
+                float v=x?f.axis.x:f.axis.y;
                 if(Mathf.Abs(v)>Mathf.Abs(current))current=v;
                 int sign=x?c.dx:c.dy;
-                if(sign!=0){var k=f.outputs[x?(sign<0?0:2):(sign<0?3:1)][0];if(k==plus)plusStick++;if(k==minus)minusStick++;}
+                if(standard && (!e.Analog || e.axisKeys) && sign!=0){var k=f.outputs[x?(sign<0?0:2):(sign<0?3:1)][0];if(k==plus)plusStick++;if(k==minus)minusStick++;}
             }
             int n, m;held.TryGetValue(plus,out n);held.TryGetValue(minus,out m);
-            float added=Mathf.Clamp(current+(n>plusStick?1:0)-(m>minusStick?1:0),-1f,1f);
+            float added=standard?Mathf.Clamp(current+(n>plusStick?1:0)-(m>minusStick?1:0),-1f,1f):current;
             return Mathf.Abs(added)>Mathf.Abs(physical)?added:physical;
         }
-        public static float GetAxis(string name){var p=Current();return p==null?Input.GetAxis(name):p.Axis(name,Input.GetAxis(name));}
-        public static float GetAxisRaw(string name){var p=Current();return p==null?Input.GetAxisRaw(name):p.Axis(name,Input.GetAxisRaw(name));}
+        float ReadAxis(string name,bool raw)
+        {
+            if(Mask)return 0;
+            float physical=0;
+            if(!virtualAxisNames.Contains(name))physical=raw?Input.GetAxisRaw(name):Input.GetAxis(name);
+            else if(!missingPhysicalAxes.Contains(name)){
+                try {physical=raw?Input.GetAxisRaw(name):Input.GetAxis(name);}
+                catch(ArgumentException){missingPhysicalAxes.Add(name);}
+                catch(UnityException){missingPhysicalAxes.Add(name);}
+            }
+            return Axis(name,physical);
+        }
+        public static float GetAxis(string name){var p=Current();return p==null?Input.GetAxis(name):p.ReadAxis(name,false);}
+        public static float GetAxisRaw(string name){var p=Current();return p==null?Input.GetAxisRaw(name):p.ReadAxis(name,true);}
         public static Vector2 mouseScrollDelta {get{var p=Current();return p==null?Input.mouseScrollDelta:p.Mask?Vector2.zero:Input.mouseScrollDelta+p.scroll;}}
     }
 }

@@ -99,6 +99,7 @@ namespace UnityCrown
             for(int i=0;i<actions.Length;i++) {
                 var k=actions[i]; string kind=k==KeyCode.Mouse1 ? "mouse" : id==1 && k==KeyCode.LeftShift ? "toggle" : "key";
                 var e=CrownElement.New(kind,"Key"+i); e.home=i+1; e.x=e.y=-1;
+                e.width=e.height=0;
                 e.pointerMode=k==KeyCode.Mouse1; e.bindings[0]=CrownKeys.Name(k); p.elements.Add(e);
             }
             for(int i=0;i<2;i++) {
@@ -157,11 +158,13 @@ namespace UnityCrown
         {
             foreach(var f in faces) { f.image.gameObject.SetActive(false); Destroy(f.image.gameObject); }
             faces.Clear();
+            virtualAxisNames.Clear();
             performanceLabels.Clear();
             performanceSince = Time.realtimeSinceStartup;
             performanceFrames = 0;
             foreach(var e in Active.elements)
             {
+                if(e.Analog) {virtualAxisNames.Add(e.axisX);virtualAxisNames.Add(e.axisY);}
                 var go = new GameObject(e.id, typeof(RectTransform), typeof(CanvasRenderer), typeof(CrownControlGraphic));
                 go.transform.SetParent(transform, false);
                 var f=new Face{element=e,image=go.GetComponent<CrownControlGraphic>()};
@@ -177,9 +180,10 @@ namespace UnityCrown
                         float angle=e.Directional ? Mathf.PI-i*Mathf.PI*.5f : Mathf.PI*.5f-i*2*Mathf.PI/f.labels.Length;
                         var center=new Vector2(.5f+.33f*Mathf.Cos(angle),.5f+.33f*Mathf.Sin(angle));
                         t.rectTransform.anchorMin=center-new Vector2(.16f,.11f); t.rectTransform.anchorMax=center+new Vector2(.16f,.11f);
-                        t.text=e.Directional && ((i%2==0 && !e.horizontal)||(i%2==1 && !e.vertical)) ? "" : e.bindings[i].Replace(",","+");
+                        t.text=e.Directional && ((i%2==0 && !e.horizontal)||(i%2==1 && !e.vertical)) ? "" :
+                            e.Analog && !e.axisKeys ? new[]{"<","^",">","v"}[i] : e.bindings[i].Replace(",","+");
                     }
-                    if(e.Directional) { f.thumb=ImageChild("Stick thumb",f.image.transform,true,false); var rt=f.thumb.rectTransform; rt.anchorMin=rt.anchorMax=Vector2.one*.5f; }
+                    if(e.Directional && e.type!="dpad") { f.thumb=ImageChild("Stick thumb",f.image.transform,true,false); var rt=f.thumb.rectTransform; rt.anchorMin=rt.anchorMax=Vector2.one*.5f; }
                 }
                 faces.Add(f);
                 if (e.type == "performance") performanceLabels.Add(f);

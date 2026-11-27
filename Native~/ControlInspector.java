@@ -13,7 +13,6 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,29 +30,30 @@ final class ControlInspector {
         if(!title.isEmpty())box.addView(s.text(title,13,s.accent(),true));
         s.addFull(menu.body,box,6);return box;
     }
-    void canvas(){
-        LinearLayout box=card("画布");
-        LinearLayout switches=s.row();s.addFull(box,switches,4);
-        toggle(switches,"长按移动","longPressMove");s.gap(switches,8);toggle(switches,"对齐吸附","snap");
-        number(box,"网格宽度","gridWidth",1,100,32);
-    }
-    private void toggle(LinearLayout row,String label,String key){
-        Switch toggle=new Switch(menu.activity);toggle.setText(label);toggle.setTextColor(s.ink());toggle.setTextSize(12);
-        toggle.setMinHeight(s.dp(40));toggle.setContentDescription(label);toggle.setChecked(menu.flag(key,false));
-        toggle.setOnCheckedChangeListener((v,checked)->menu.send("appearance:"+key+":"+(checked?1:0)));row.addView(toggle,s.weighted(-2));
+    void header(){
+        LinearLayout row=menu.header;
+        s.pad(row,4,3);
+        android.widget.FrameLayout mark=new android.widget.FrameLayout(menu.activity);
+        s.bg(mark,"crown_header_mark_bg");
+        android.widget.ImageView crown=s.icon("phc_crown");
+        crown.setImageTintList(android.content.res.ColorStateList.valueOf(s.accent()));
+        mark.addView(crown,new android.widget.FrameLayout.LayoutParams(s.dp(20),s.dp(20),Gravity.CENTER));
+        row.addView(mark,new LinearLayout.LayoutParams(s.dp(34),s.dp(34)));s.gap(row,10);
+        ControlCatalog item=ControlCatalog.get(menu.selectedType());
+        TextView title=s.text("类型："+(item==null?menu.selectedType():item.title),16,s.ink(),true);
+        row.addView(title,s.weighted(-2));
+        android.widget.ImageView trash=s.icon("ic_delete");s.pad(trash,9,9);s.bg(trash,"crown_danger_button_bg");
+        trash.setImageTintList(android.content.res.ColorStateList.valueOf(s.danger()));
+        row.addView(trash,new LinearLayout.LayoutParams(s.dp(40),s.dp(40)));
+        s.activate(trash,"删除选中控件",()->menu.confirm("删除“"+menu.selectedLabel()+"”？",()->{menu.send("remove");menu.go(CrownPanel.Page.EDITOR);}));
     }
     void render(){
         if(menu.selected().isEmpty()){menu.line("ic_add","选择一个控件","","返回控件库",()->menu.go(CrownPanel.Page.EDITOR));return;}
-        ControlCatalog item=ControlCatalog.get(menu.selectedType());String label=menu.selectedLabel();
-        LinearLayout type=card("");
-        LinearLayout row=s.row();type.addView(row);
-        row.addView(s.icon(item==null?"phc_key":item.icon),new LinearLayout.LayoutParams(s.dp(26),s.dp(26)));s.gap(row,7);
-        row.addView(s.text("类型："+(item==null?menu.selectedType():item.title),15,s.ink(),true),s.weighted(-2));
-        View trash=s.icon("ic_delete");s.pad(trash,8,8);s.bg(trash,"crown_danger_button_bg");row.addView(trash,new LinearLayout.LayoutParams(s.dp(40),s.dp(40)));
-        s.activate(trash,"删除选中控件",()->menu.confirm("删除“"+label+"”？",()->{menu.send("remove");menu.go(CrownPanel.Page.EDITOR);}));
+        String label=menu.selectedLabel();
         Preview preview=new Preview();s.bg(preview,"crown_inspector_preview_bg");
-        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,s.dp(92));previewLp.topMargin=s.dp(7);type.addView(preview,previewLp);
-        LinearLayout properties=card("显示文本");
+        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,s.dp(84));previewLp.topMargin=s.dp(7);previewLp.bottomMargin=s.dp(4);menu.body.addView(preview,previewLp);
+        LinearLayout properties=card("基础信息");
+        s.addFull(properties,s.text("显示文本",13,s.ink(),true),4);
         TextView name=s.button(label.isEmpty()?"输入显示文本":label,"编辑显示文本","crown_config_input_bg",
             ()->menu.ask("显示文本","最多 16 个字符",label,16,v->menu.send("rename:"+v)));
         name.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);s.pad(name,8,4);s.addFull(properties,name,5);
@@ -61,6 +61,7 @@ final class ControlInspector {
         LinearLayout geo=card("位置和尺寸");
         pair(geo,"X","x",0,menu.state.optInt("canvasWidth",1920),"Y","y",0,menu.state.optInt("canvasHeight",1080));
         pair(geo,"宽度","width",24,Math.max(24,menu.state.optInt("canvasWidth",1920)),"高度","height",24,Math.max(24,menu.state.optInt("canvasHeight",1080)));
+        s.addFull(geo,s.line("phc_action_edit","放到画布","点选画布位置","放到画布",menu::placeOnCanvas),4);
         LinearLayout looks=card("外观样式");
         pair(looks,"圆角","radius",0,100,"厚度","thickness",0,40);
         number(looks,"图层","layer",0,100,0);
@@ -68,12 +69,27 @@ final class ControlInspector {
         stepper(looks,"透明度","opacity",menu.state.optInt("opacity",65));
         String[][] colors={{"边框","normalColor"},{"按下边框","pressedColor"},{"填充","fillColor"},{"文字","textColor"},{"按下文字","pressedTextColor"}};
         for(String[] c:colors)colorRow(looks,c[0],c[1]);
+        s.addFull(looks,s.line("phc_action_auto_color","自动配色","从控件下方取得背景色","自动配色",()->menu.send("autoColor")),4);
+        s.addFull(looks,s.line("phc_action_auto_color","配色预设","应用一组配套颜色","配色预设",this::palette),4);
         menu.foot("复制","复制选中控件","crown_ghost_button_bg",()->menu.choose("duplicate"));
         menu.foot("完成","完成控件编辑","crown_primary_button_bg",()->menu.go(CrownPanel.Page.EDITOR));
+    }
+    private void palette(){
+        String[] names={"樱花粉","薄荷绿","夜蓝"},fields={"normalColor","pressedColor","fillColor","textColor","pressedTextColor"};
+        String[][] values={{"F4A8C6FF","FFF2F7FF","792E5266","FFF5FAFF","FFFFFFFF"},
+            {"73E2C0FF","EBFFF9FF","204A4266","F4FFFCFF","FFFFFFFF"},{"93AAFFFF","F5D9FFFF","27385D77","F6F8FFFF","FFFFFFFF"}};
+        s.dialog().setTitle("配色预设").setItems(names,(d,i)->{for(int n=0;n<fields.length;n++)menu.send("color:"+fields[n]+":"+values[i][n]);})
+            .setNegativeButton("取消",null).show();
     }
     private void bindingRows(){
         String type=menu.selectedType();
         if(type.equals("keyboard")||type.equals("ime")||type.equals("performance"))return;
+        if(type.equals("stick")||type.equals("invisibleStick")){
+            String axisX=menu.state.optString("axisX","Horizontal"),axisY=menu.state.optString("axisY","Vertical");
+            menu.line("phc_game_controller","输出轴",axisX+" / "+axisY,"选择摇杆输出轴",()->axes(axisX,axisY));
+            boolean emitKeys=menu.flag("axisKeys",true);
+            menu.line("phc_key","同时输出方向键",emitKeys?"已开启":"已关闭","切换摇杆方向键输出",()->menu.send("axisKeys:"+(emitKeys?"0":"1")));
+        }
         if(type.equals("group")){
             JSONArray members=menu.state.optJSONArray("members");
             menu.line("phc_layers","分组成员",(members==null?0:members.length())+" 个控件","编辑分组成员",this::group);return;
@@ -102,6 +118,26 @@ final class ControlInspector {
                 ()->menu.picker(title,current,multi,v->menu.send((multi?"chord:":"bind:")+v)));
         }
     }
+    private void axes(String x,String y){
+        s.dialog().setTitle("摇杆输出轴").setItems(new String[]{"左摇杆   Horizontal / Vertical","右摇杆   RightStickX / RightStickY","自定义轴名称…"},(dialog,i)->{
+            if(i<2){menu.send(i==0?"axes:Horizontal,Vertical":"axes:RightStickX,RightStickY");return;}
+            LinearLayout box=s.column();s.pad(box,16,4);
+            EditText a=axisField(box,"水平轴",x),b=axisField(box,"垂直轴",y);
+            AlertDialog d=s.dialog().setTitle("自定义输出轴").setView(box).setNegativeButton("取消",null).setPositiveButton("应用",null).create();
+            d.setOnShowListener(shown->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                for(EditText field:new EditText[]{a,b}){
+                    String name=field.getText().toString().trim();
+                    if(name.isEmpty()||name.contains(":")||name.contains(",")){field.setError("请输入不含逗号或冒号的轴名称");return;}
+                }
+                menu.send("axes:"+a.getText().toString().trim()+","+b.getText().toString().trim());d.dismiss();
+            }));d.show();
+        }).setNegativeButton("取消",null).show();
+    }
+    private EditText axisField(LinearLayout parent,String label,String current){
+        parent.addView(s.text(label,13,s.muted(),true));EditText field=new EditText(menu.activity);
+        field.setSingleLine(true);field.setText(current);field.setTextColor(s.ink());field.setSelectAllOnFocus(true);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)});parent.addView(field);return field;
+    }
     private static ArrayList<String> values(JSONArray a){ArrayList<String> list=new ArrayList<>();for(int i=0;i<a.length();i++)list.add(a.optString(i));return list;}
     private void group(){
         JSONArray entries=menu.state.optJSONArray("elements"),members=menu.state.optJSONArray("members");
@@ -128,6 +164,8 @@ final class ControlInspector {
         value.setMinHeight(s.dp(28));value.setTextSize(12);
         head.addView(value,new LinearLayout.LayoutParams(s.dp(51),s.dp(32)));
         SeekBar slider=new SeekBar(menu.activity);slider.setMax(max-min);slider.setProgress(Math.max(0,Math.min(max,val)-min));slider.setContentDescription(label+"滑块");
+        android.content.res.ColorStateList tint=android.content.res.ColorStateList.valueOf(s.color("ui_shell_accent",0xfff878a2,0xffff8cb2));
+        slider.setProgressTintList(tint);slider.setThumbTintList(tint);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,s.dp(29));box.addView(slider,lp);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar bar){}

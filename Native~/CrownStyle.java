@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -51,6 +50,8 @@ final class CrownStyle {
     ImageView icon(String resource){
         ImageView image=new ImageView(activity);int id=id("drawable",resource);
         if(id!=0)image.setImageResource(id);
+        if(resource.startsWith("phc_")||resource.startsWith("ic_visibility")||resource.equals("ic_arrow_right"))
+            image.setImageTintList(android.content.res.ColorStateList.valueOf(resource.equals("ic_arrow_right")||resource.equals("phc_caret_right")?muted():ink()));
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);return image;
     }
@@ -60,17 +61,27 @@ final class CrownStyle {
     }
     void gap(LinearLayout row,int width){row.addView(new View(activity),new LinearLayout.LayoutParams(dp(width),1));}
     void activate(View v,String desc,Runnable action) {
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         v.setContentDescription(desc);v.setClickable(true);v.setFocusable(true);
         v.setOnClickListener(w->{if(activity.getSharedPreferences("UnityCrown.Menu",0).getBoolean("haptics",false))
             w.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);action.run();});
     }
-    LinearLayout tile(String iconName,String title,String subtitle,String desc,Runnable action){
-        LinearLayout v=column();bg(v,"crown_config_section_bg");pad(v,12,9);v.setGravity(Gravity.CENTER_VERTICAL);
-        v.addView(icon(iconName),new LinearLayout.LayoutParams(dp(23),dp(23)));
-        TextView head=text(title,14,ink(),true);head.setSingleLine();head.setEllipsize(TextUtils.TruncateAt.END);
-        addFull(v,head,4);
-        if(!subtitle.isEmpty()){TextView sub=text(subtitle,11,muted(),false);sub.setMaxLines(2);sub.setEllipsize(TextUtils.TruncateAt.END);addFull(v,sub,1);}
-        activate(v,desc,action);return v;
+    void homeSurface(View view){
+        GradientDrawable g=new GradientDrawable();
+        g.setColor(night()?0xf32d2532:0xf8fff0f5);g.setCornerRadius(dp(19));
+        g.setStroke(dp(1),night()?0xff805567:0xfff8c6d8);view.setBackground(g);
+    }
+    View homeRow(String image,String title,String detail,String desc,Runnable action){
+        LinearLayout row=row();pad(row,17,6);row.setMinimumHeight(dp(57));
+        GradientDrawable normal=new GradientDrawable();normal.setCornerRadius(dp(10));
+        normal.setColor(night()?0xff302630:0xfaffffff);normal.setStroke(dp(1),night()?0xff9e607b:0xffffb3ce);
+        int highlight=night()?0x54e783b0:0x38f787b5;
+        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(highlight),normal,null));
+        row.addView(icon(image),new LinearLayout.LayoutParams(dp(30),dp(30)));gap(row,14);
+        LinearLayout words=column();row.addView(words,weighted(-2));words.addView(text(title,17,ink(),true));
+        if(!detail.isEmpty())words.addView(text(detail,12,muted(),false));
+        row.addView(icon("ic_arrow_right"),new LinearLayout.LayoutParams(dp(18),dp(18)));
+        activate(row,desc,action);return row;
     }
     View line(String iconName,String title,String detail,String desc,Runnable action) {
         LinearLayout v=row();bg(v,"crown_picker_row_normal_bg");pad(v,10,5);v.setMinimumHeight(dp(45));

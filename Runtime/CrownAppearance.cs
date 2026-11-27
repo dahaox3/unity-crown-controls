@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 
 namespace UnityCrown
@@ -16,6 +17,7 @@ namespace UnityCrown
     public sealed partial class TouchControls
     {
         float CanvasUnit { get { return Mathf.Max(1, safe.height) / 1080f; } }
+        bool samplingPalette;
         static bool HexColor(string value)
         {
             return value != null && (value.Length == 6 || value.Length == 8) && Array.TrueForAll(value.ToCharArray(), Uri.IsHexDigit);
@@ -65,6 +67,12 @@ namespace UnityCrown
         }
         bool AppearanceCommand(string command, ref string error)
         {
+            if (command == "autoColor" || command == "autoColorAll")
+            {
+                if (draft == null) error = "请先编辑布局";
+                else if (!samplingPalette) StartCoroutine(SamplePalette(command == "autoColorAll"));
+                return true;
+            }
             if (!command.StartsWith("appearance:", StringComparison.Ordinal) && !command.StartsWith("color:", StringComparison.Ordinal)) return false;
             string[] parts = command.Split(':');
             if (parts.Length != 3) { error = "无效的属性"; return true; }
@@ -121,6 +129,50 @@ namespace UnityCrown
             }
             Place(f);
             return true;
+        }
+
+        IEnumerator SamplePalette(bool all)
+        {
+            // Only a player's explicit wand action reaches this method. Sample small patches beneath
+            // the selected controls; no screenshot is retained, sent or written to the filesystem.
+            var target = draft;
+            string selectedId = selected;
+            var canvas = GetComponent<Canvas>();
+            bool enabledBefore = canvas.enabled;
+            samplingPalette = true;
+            canvas.enabled = false;
+            Texture2D patch = null;
+            try
+            {
+                yield return new WaitForEndOfFrame();
+                if (target == null || target != draft || Screen.width < 3 || Screen.height < 3) yield break;
+                patch = new Texture2D(3,3,TextureFormat.RGB24,false);
+                foreach (var face in faces)
+                {
+                    var element = face.element;
+                    if (!all && element.id != selectedId) continue;
+                    var centre = face.rect.center;
+                    int x = Mathf.Clamp(Mathf.RoundToInt(centre.x)-1,0,Screen.width-3);
+                    int y = Mathf.Clamp(Mathf.RoundToInt(centre.y)-1,0,Screen.height-3);
+                    patch.ReadPixels(new Rect(x,y,3,3),0,0,false);
+                    float luminance = 0;
+                    foreach (var pixel in patch.GetPixels()) luminance += pixel.grayscale;
+                    bool light = luminance/9f > .48f;
+                    element.normalColor = light ? "28232CFF" : "F8F4F9FF";
+                    element.textColor = light ? "231F26FF" : "FFFFFFFF";
+                    element.fillColor = light ? "FFFFFF72" : "10111B72";
+                    element.pressedColor = light ? "A91E5DFF" : "FF93BCFF";
+                    element.pressedTextColor = element.textColor;
+                    Paint(face);
+                }
+            }
+            finally
+            {
+                if (patch != null) Destroy(patch);
+                if (canvas != null) canvas.enabled = enabledBefore;
+                samplingPalette = false;
+                CrownMenu.RefreshState();
+            }
         }
         void FillAppearance(CrownState state)
         {

@@ -1,6 +1,8 @@
 package io.github.unitycrown;
 
 import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
@@ -42,10 +44,27 @@ final class LayoutPalette {
         Switch button = host.findViewById(menu.s.id("id",name));
         button.setChecked(menu.state.optInt(field,1)!=0);
         int accent = menu.s.color("ui_shell_accent",0xffff6b9d,0xffff8bb4);
-        int[][] states = {{android.R.attr.state_checked},{}};
-        button.setTrackTintList(new ColorStateList(states,new int[]{accent,0xffa5a0a4}));
-        button.setThumbTintList(new ColorStateList(states,new int[]{0xffffffff,0xffe9e4e7}));
+        StateListDrawable track = new StateListDrawable();
+        track.addState(new int[]{android.R.attr.state_checked},track(menu.s,(accent&0x00ffffff)|0xd1000000));
+        track.addState(new int[0],track(menu.s,(accent&0x00ffffff)|0x28000000));
+        button.setShowText(false);
+        button.setSplitTrack(false);
+        button.setThumbTextPadding(0);
+        button.setSwitchMinWidth(menu.s.dp(36));
+        button.setTrackTintList(null);
+        button.setThumbTintList(null);
+        button.setThumbResource(menu.s.id("drawable","app_switch_thumb"));
+        button.setTrackDrawable(track);
         button.setOnCheckedChangeListener((v,on)->menu.send("appearance:"+field+":"+(on?1:0)));
+    }
+
+    private static GradientDrawable track(CrownStyle s,int fill) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setSize(s.dp(36),s.dp(26));
+        shape.setCornerRadius(s.dp(13));
+        shape.setStroke(Math.max(1,s.dp(.75f)),(fill&0x00ffffff)|0x75000000);
+        shape.setColor(fill);
+        return shape;
     }
 
     private static void bindGrid(CrownPanel menu,LinearLayout group) {

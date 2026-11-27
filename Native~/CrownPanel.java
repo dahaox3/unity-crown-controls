@@ -42,6 +42,7 @@ public final class CrownPanel extends LinearLayout {
     JSONObject state=new JSONObject();
     private final View collapsed;
     private View extensionView;
+    private View backdrop;
     private EditGrid grid;
     private Page page=Page.HOME;
     private String extension="",signature="";
@@ -84,6 +85,7 @@ public final class CrownPanel extends LinearLayout {
         FrameLayout host=activity.findViewById(android.R.id.content);
         CrownPanel menu=host==null?null:host.findViewWithTag(OWNER);
         if(menu!=null)menu.importText(json);
+        else Toast.makeText(activity,"请重新打开王冠菜单并导入布局",Toast.LENGTH_LONG).show();
     }
     private CrownPanel(Activity activity,FrameLayout root) {
         super(activity);this.activity=activity;this.root=root;s=new CrownStyle(activity);setTag(OWNER);
@@ -91,7 +93,7 @@ public final class CrownPanel extends LinearLayout {
         x=prefs.getFloat("x",1f);y=prefs.getFloat("y",.13f);
         setOrientation(VERTICAL);setClickable(true);setElevation(s.dp(8));
         collapsed=s.icon("ic_super_crown");s.pad(collapsed,6,6);s.bg(collapsed,"crown_header_mark_bg");
-        s.activate(collapsed,"王冠菜单",()->{go(editing()?Page.EDITOR:Page.HOME);send("status");});
+        s.activate(collapsed,"王冠菜单",()->{go(editing()?(page==Page.INSPECTOR&&!selected().isEmpty()?Page.INSPECTOR:Page.EDITOR):Page.HOME);send("status");});
         collapsed.setOnTouchListener(this::drag);
         addView(collapsed,new LayoutParams(s.dp(46),s.dp(46)));
         header=s.row();addView(header,new LayoutParams(-1,-2));
@@ -139,14 +141,22 @@ public final class CrownPanel extends LinearLayout {
     void choose(String command){
         awaitSelection=true;page=Page.INSPECTOR;send(command);
     }
+    void placeOnCanvas(){
+        send("place");closePanel();notice("轻触画布放置控件，点王冠返回属性");
+    }
     private void render(){
         String key=page+"⎮"+open+"⎮"+(page==Page.KEYBOARD?String.valueOf(keys().length()):state.toString())+"⎮"+extension;
         if(key.equals(signature))return;signature=key;
         int oldY=scroller.getScrollY();
         collapsed.setVisibility(open?GONE:VISIBLE);header.setVisibility(open?VISIBLE:GONE);scroller.setVisibility(open?VISIBLE:GONE);
         header.removeAllViews();body.removeAllViews();footer.removeAllViews();footer.setVisibility(GONE);
+        boolean modal=open&&!editing();
+        if(modal&&backdrop==null){
+            backdrop=new View(activity);backdrop.setBackgroundColor(0x300b0c17);backdrop.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            backdrop.setOnClickListener(v->closePanel());root.addView(backdrop,root.indexOfChild(this),new FrameLayout.LayoutParams(-1,-1));
+        }else if(!modal&&backdrop!=null){root.removeView(backdrop);backdrop=null;}
         if(open){
-            s.bg(this,"crown_config_panel_bg");s.pad(this,9,6);s.pad(body,4,3);
+            if(page==Page.HOME)s.homeSurface(this);else s.bg(this,"crown_config_panel_bg");s.pad(this,9,6);s.pad(body,4,3);
             makeHeader();
             switch(page){
                 case HOME:home();break;
@@ -164,18 +174,24 @@ public final class CrownPanel extends LinearLayout {
         requestLayout();post(()->{if(open)scroller.scrollTo(0,oldY);place();});
     }
     private void makeHeader(){
+        if(page==Page.INSPECTOR){inspector.header();return;}
+        s.pad(header,0,0);
         String title,sub="";
         switch(page){
-            case EDITOR:title="编辑按键布局";sub="选择控件添加到画布，或点选已有控件";break;
-            case INSPECTOR:title="控件属性";sub="调整绑定、位置和外观";break;
+            case EDITOR:title="编辑按键布局";sub="拖动移动 · 双指缩放 · 对齐吸附跟随网格";break;
             case ELEMENTS:title="当前布局";sub="选择要编辑的控件";break;
             case PROFILES:title="王冠配置";sub="切换、管理和分享本地布局";break;
             case INPUT:title="触控输入";break;
             case KEYBOARD:title="虚拟键盘";break;
             case EXTENSION:title=extension;break;
-            default:title="王冠功能菜单";sub=profileName();
+            default:title="王冠";sub=profileName();
+        }
+        if(page==Page.HOME){
+            View back=s.button("‹","收起王冠菜单","crown_ghost_button_bg",this::closePanel);
+            header.addView(back,new LayoutParams(s.dp(40),s.dp(40)));s.gap(header,6);
         }
         LinearLayout text=s.column();s.pageTitle(text,title,sub);header.addView(text,s.weighted(-2));
+        if(page==Page.HOME)return;
         if(page!=Page.HOME&&page!=Page.EDITOR)
             header.addView(s.button("‹","返回王冠","crown_ghost_button_bg",this::back),new LayoutParams(s.dp(42),s.dp(38)));
         header.addView(s.button("×","收起王冠菜单","crown_ghost_button_bg",this::closePanel),new LayoutParams(s.dp(42),s.dp(38)));
@@ -187,13 +203,14 @@ public final class CrownPanel extends LinearLayout {
     }
     private void home(){
         boolean visible=state.optBoolean("visible",true);
-        line(visible?"ic_visibility_off":"ic_visibility",visible?"隐藏屏幕按键":"显示屏幕按键","","显示或隐藏屏幕按键",()->{send("toggle");closePanel();});
-        line("ic_mouse_cute","触控输入","虚拟键盘、鼠标与触感设置","触控输入",()->go(Page.INPUT));
-        line("phc_layers","切换配置",profileName(),"切换配置",()->go(Page.PROFILES));
-        line("phc_action_edit","编辑按键布局","在画布上添加和调整控件","编辑按键布局",()->send("edit"));
-        line("ic_send_keys_cute","发送组合键","依次按下，逆序松开","发送组合键",()->picker("发送组合键","",true,b->send("tap:"+b)));
-        if(!extension.isEmpty())line("phc_settings",extension,"",extension,()->send("extension"));
+        homeRow(visible?"ic_visibility_off":"ic_visibility","显示/隐藏按键",visible?"屏幕按键已显示":"屏幕按键已隐藏","显示或隐藏屏幕按键",()->{send("toggle");closePanel();});
+        homeRow("ic_mouse_cute","触控输入",flag("touchEnabled",true)?"触控已开启":"触控已关闭","触控输入",()->go(Page.INPUT));
+        homeRow("phc_layers","切换配置","当前配置："+profileName(),"切换配置",()->go(Page.PROFILES));
+        homeRow("phc_action_edit","编辑按键布局","添加、移动和调整控件","编辑按键布局",()->send("edit"));
+        if(!extension.isEmpty())homeRow("phc_settings",extension,"",extension,()->send("extension"));
+        homeRow("ic_send_keys_cute","发送组合键","","发送组合键",()->picker("发送组合键","",true,b->send("tap:"+b)));
     }
+    private void homeRow(String icon,String title,String detail,String desc,Runnable action){s.addFull(body,s.homeRow(icon,title,detail,desc,action),6);}
     void line(String icon,String title,String detail,String desc,Runnable action){s.addFull(body,s.line(icon,title,detail,desc,action),4);}
     void section(String label){TextView t=s.text(label,12,s.accent(),true);s.pad(t,3,4);s.addFull(body,t,6);}
     LinearLayout pair(){LinearLayout line=s.row();s.addFull(body,line,4);return line;}
@@ -205,6 +222,7 @@ public final class CrownPanel extends LinearLayout {
         LayoutPalette.populate(this);
         line("phc_stack","当前控件",state.optJSONArray("elements")==null?"":state.optJSONArray("elements").length()+" 个控件","当前布局控件",()->go(Page.ELEMENTS));
         section("布局操作");
+        line("phc_action_auto_color","全部控件自动配色","从各控件下方取得背景色","全部控件自动配色",()->send("autoColorAll"));
         line("phc_layers","导入或导出布局","可复制 JSON 或选择本地文件","布局导入导出",()->transfer(false));
         line("phc_action_reset","恢复初始布局","","还原当前配置",()->confirm("恢复当前配置的初始布局？",()->send("reset")));
         foot("取消","取消布局修改","crown_ghost_button_bg",()->{send("cancel");go(Page.HOME);});
@@ -271,7 +289,7 @@ public final class CrownPanel extends LinearLayout {
         LinearLayout box=s.column();s.pad(box,16,4);box.addView(input);
         AlertDialog d=s.dialog().setTitle(title).setView(box).setNegativeButton("取消",null)
             .setPositiveButton("确定",(item,i)->done.accept(input.getText().toString())).create();
-        input.requestFocus();d.getWindow();d.setOnShowListener(v->{input.requestFocus();android.view.inputmethod.InputMethodManager ime=
+        input.requestFocus();d.setOnShowListener(v->{input.requestFocus();android.view.inputmethod.InputMethodManager ime=
             (android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);if(ime!=null)ime.showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);});
         d.show();
     }
@@ -330,16 +348,24 @@ public final class CrownPanel extends LinearLayout {
     }
     @Override protected void onMeasure(int w,int h){
         if(!open||root==null||root.getWidth()==0){super.onMeasure(w,h);return;}
-        Rect r=usable();boolean dock=editing();boolean narrow=r.width()<s.dp(480);
-        int width=dock?(narrow?r.width():Math.max(s.dp(255),r.width()/2)):(page==Page.KEYBOARD?r.width():Math.round(r.width()*.81f));
-        int height=dock||page==Page.KEYBOARD?r.height():Math.round(r.height()*.88f);
+        Rect r=usable();boolean dock=editing();boolean portrait=r.width()<=r.height();
+        int width=dock?(portrait?r.width():r.width()/2-dockRightMargin(r)):(page==Page.KEYBOARD?r.width():Math.round(r.width()*.81f));
+        int height=dock?r.height()-2*dockVerticalMargin(r):(page==Page.KEYBOARD?r.height():Math.round(r.height()*.88f));
         super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(1,Math.min(width,r.width())),MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(Math.max(1,height),MeasureSpec.EXACTLY));
+    }
+    private int dockRightMargin(Rect r){
+        if(r.width()<=r.height())return 0;
+        return Math.min(Math.round(r.width()*.025f),Math.max(0,r.width()/2-s.dp(235)));
+    }
+    private int dockVerticalMargin(Rect r){
+        if(r.width()<=r.height())return 0;
+        return Math.min(Math.round(r.height()*.05f),Math.max(0,(r.height()-s.dp(245))/2));
     }
     private void place(){
         if(getWidth()==0||root.getWidth()==0)return;
         Rect r=usable();
-        if(open){setX(editing()?r.right-getWidth():r.left+(r.width()-getWidth())*.5f);
+        if(open){setX(editing()?r.right-getWidth()-dockRightMargin(r):r.left+(r.width()-getWidth())*.5f);
             setY(r.top+(r.height()-getHeight())*.5f);}
         else{setX(r.left+x*Math.max(0,r.width()-getWidth()));setY(r.top+y*Math.max(0,r.height()-getHeight()));}
     }

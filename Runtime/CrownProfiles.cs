@@ -17,8 +17,7 @@ namespace UnityCrown
         }
         [Serializable] sealed class SharedProfile
         {
-            public string format, name;
-            public CrownLayout layout;
+            public string format, name, layoutJson;
         }
         const string ShareFormat = "unity-crown-layout-v2";
         ProfileIndex profileIndex;
@@ -106,16 +105,19 @@ namespace UnityCrown
                     ActivateProfile(profileIndex.entries[Math.Min(index, profileIndex.entries.Count - 1)].id);
                     break;
                 case "profileExport":
-                    exportedProfile = JsonUtility.ToJson(new SharedProfile {format = ShareFormat, name = current.name, layout = Active});
+                    exportedProfile = JsonUtility.ToJson(new SharedProfile {
+                        format = ShareFormat, name = current.name, layoutJson = JsonUtility.ToJson(Active)
+                    });
                     break;
                 case "profileImport":
                     if (arg.Length == 0 || arg.Length > 262144) { error = "配置为空或超过 256 KiB"; break; }
                     try
                     {
                         var data = JsonUtility.FromJson<SharedProfile>(arg);
+                        CrownLayout layout;
                         if (data == null || data.format != ShareFormat || !ValidName(data.name) ||
-                            data.layout == null || !data.layout.Valid(out error)) { error = "无效的 Unity 王冠配置"; break; }
-                        AddProfile(data.name.Trim(), data.layout);
+                            !ParseLayout(data.layoutJson,out layout,out error)) { error = "无效的 Unity 王冠配置"; break; }
+                        AddProfile(data.name.Trim(), layout);
                     }
                     catch (ArgumentException) { error = "配置 JSON 格式有误"; }
                     break;
