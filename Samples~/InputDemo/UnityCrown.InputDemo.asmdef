@@ -1,0 +1,7 @@
+{
+  "name": "UnityCrown.InputDemo",
+  "rootNamespace": "UnityCrown.Samples",
+  "references": [
+    "UnityCrown.Runtime"
+  ]
+}

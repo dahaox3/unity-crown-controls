@@ -1,0 +1,8 @@
+{
+  "name": "UnityCrown.Runtime",
+  "rootNamespace": "UnityCrown",
+  "references": [
+    "UnityEngine.UI"
+  ],
+  "autoReferenced": true
+}
