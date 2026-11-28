@@ -1,5 +1,6 @@
 package io.github.unitycrown;
 
+import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -22,6 +23,7 @@ import org.json.JSONObject;
 final class WindowControls extends View {
     private static final int GAME=1,CROWN=2,BLACK=3;
     private static final String OWNER="UnityCrown.Menu";
+    private final Activity activity;
     private final FrameLayout host;
     private final Rect game=new Rect(),safe=new Rect();
     private final int[] origin=new int[2],offset=new int[2];
@@ -39,15 +41,31 @@ final class WindowControls extends View {
     private String selected="";
     private long gameDownTime;
     private MotionEvent last;
-    WindowControls(FrameLayout host){
-        super(host.getContext());this.host=host;
+    WindowControls(Activity activity, FrameLayout host) {
+        super(host.getContext());
+        this.activity = activity;
+        this.host = host;
         paint.setTextAlign(Paint.Align.CENTER);
         setVisibility(GONE);setFocusable(false);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
-    private static View findPlayer(View node){
-        if(node instanceof UnityPlayer)return node;
+    private View findPlayer() {
+        View legacyPlayer = findPlayerInTree(host);
+        if (legacyPlayer != null) return legacyPlayer;
+
+        // Unity 6 exposes the view through the Activity's player connection.
+        try {
+            Object connection = activity.getClass().getMethod("getUnityPlayerConnection").invoke(activity);
+            if (!(connection instanceof UnityPlayer)) return null;
+            Object frameLayout = UnityPlayer.class.getMethod("getFrameLayout").invoke(connection);
+            return frameLayout instanceof View ? (View) frameLayout : null;
+        } catch (ReflectiveOperationException unavailable) {
+            return null;
+        }
+    }
+    private static View findPlayerInTree(View node){
+        if(UnityPlayer.class.isInstance(node))return node;
         if(node instanceof ViewGroup){ViewGroup group=(ViewGroup)node;
-            for(int i=0;i<group.getChildCount();i++){View hit=findPlayer(group.getChildAt(i));if(hit!=null)return hit;}
+            for(int i=0;i<group.getChildCount();i++){View hit=findPlayerInTree(group.getChildAt(i));if(hit!=null)return hit;}
         }
         return null;
     }
@@ -56,7 +74,7 @@ final class WindowControls extends View {
     void measureViewport(Rect available){
         int w=host.getWidth(),h=host.getHeight();
         if(w<1||h<1||available.isEmpty())return;
-        if(player==null||!player.isAttachedToWindow())player=findPlayer(host);
+        if(player==null||!player.isAttachedToWindow())player=findPlayer();
         Rect bounds=new Rect();
         if(player!=null&&player.isShown()&&player.getWidth()>0&&player.getHeight()>0){
             host.getLocationInWindow(origin);player.getLocationInWindow(offset);

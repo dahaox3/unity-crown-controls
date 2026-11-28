@@ -7,10 +7,10 @@
 在 Unity Package Manager 选择 **Add package from git URL**，输入：
 
 ```text
-https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.2
+https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.3
 ```
 
-目标环境为 Unity 2022.3 LTS 和 Android，使用 uGUI 与传统 Input Manager。把 **Active Input Handling** 设为 **Input Manager (Old)** 或 **Both**。在包详情的 **Samples** 里导入 **Input Demo**，打开示例场景并构建到 Android 即可试用。
+包的最低 Unity 版本为 2022.3，使用 uGUI 与传统 Input Manager。v0.2.3 增加了 Unity 6000.0.77f1 的 Android Activity 视图定位，用于横屏留边时的王冠和虚拟按键。把 **Active Input Handling** 设为 **Input Manager (Old)** 或 **Both**。在包详情的 **Samples** 里导入 **Input Demo**，打开示例场景并构建到 Android 即可试用。
 
 ## 玩家操作
 

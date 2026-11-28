@@ -112,7 +112,7 @@ public final class CrownPanel extends LinearLayout {
         scroller=new ScrollView(activity);scroller.setFillViewport(false);scroller.setClipToPadding(false);
         body=s.column();scroller.addView(body);addView(scroller,new LayoutParams(-1,0,1));
         footer=s.row();addView(footer,new LayoutParams(-1,-2));inspector=new ControlInspector(this);
-        windowControls=new WindowControls(root);
+        windowControls=new WindowControls(activity, root);
         root.addView(windowControls,new FrameLayout.LayoutParams(-1,-1));
         root.addView(this,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         root.addView(collapsed,new FrameLayout.LayoutParams(s.dp(46),s.dp(46),Gravity.TOP|Gravity.LEFT));
