@@ -13,7 +13,7 @@
   "samples": [
     {
       "displayName": "Input Demo",
-      "description": "Inspect WASD, horizontal and vertical axes, and a two-key combination in a standalone scene.",
+      "description": "Inspect keyboard, mouse and trackpad input, including buttons, pointer coordinates, scrolling and standard uGUI drag events.",
       "path": "Samples~/InputDemo"
     }
   ]

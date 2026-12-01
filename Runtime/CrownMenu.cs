@@ -43,6 +43,11 @@ namespace UnityCrown
         [Preserve]
         public void CanvasTouch(string message) { TouchControls.WindowInput(message); }
 
+        [Preserve]
+        public void PointerMode(string value) { TouchControls.SetRelativeMode(value=="on"); }
+        [Preserve]
+        public void PointerInput(string value) { TouchControls.ReceivePointer(value); }
+
         private void Refresh(string command)
         {
             string state = TouchControls.Crown(command);

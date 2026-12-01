@@ -2,6 +2,7 @@
   "name": "UnityCrown.InputDemo",
   "rootNamespace": "UnityCrown.Samples",
   "references": [
-    "UnityCrown.Runtime"
+    "UnityCrown.Runtime",
+    "UnityEngine.UI"
   ]
 }

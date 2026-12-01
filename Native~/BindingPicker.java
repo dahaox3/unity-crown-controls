@@ -23,13 +23,15 @@ final class BindingPicker {
     private final boolean multi;
     private final Done done;
     private final ArrayList<String> keys=new ArrayList<>(),selected=new ArrayList<>();
-    private final String[] tabs={"常用","字母","数字","功能","鼠标","手柄","全部"};
+    private final String[] tabs={"键盘","鼠标","手柄","搜索"};
     private final ArrayList<TextView> tabButtons=new ArrayList<>();
     private final LinearLayout chosen,grid;
     private final EditText search;
     private final ScrollView results;
     private final AlertDialog dialog;
-    private int tab;
+    private int tab, keyboardPage;
+    private final int bodyHeight;
+    private final DeviceDrawing devices;
 
     BindingPicker(CrownStyle style,String title,JSONArray available,String initial,boolean multi,Done done){
         this.s=style;this.multi=multi;this.done=done;
@@ -37,20 +39,32 @@ final class BindingPicker {
         if(available!=null)for(int i=0;i<available.length();i++){String key=available.optString(i);if(!key.isEmpty())unique.add(key);}
         keys.addAll(unique);
         for(String k:initial.split(","))if(!k.isEmpty() && keys.contains(k)&&!selected.contains(k))selected.add(k);
-        LinearLayout page=s.column();s.pad(page,12,5);
+        if(!selected.isEmpty()){
+            String first=selected.get(0).toLowerCase(Locale.ROOT);
+            tab=isMouse(first)?1:isPad(first)?2:0;
+        }
+        devices=new DeviceDrawing(s,keys,selected,this::choose);
+        android.util.DisplayMetrics metrics=s.activity.getResources().getDisplayMetrics();
+        boolean landscape=metrics.widthPixels>metrics.heightPixels;
+        LinearLayout page=landscape?s.row():s.column();s.pad(page,12,5);
+        LinearLayout controls=landscape?s.column():page;
+        if(landscape){page.setGravity(Gravity.TOP);page.addView(controls,new LinearLayout.LayoutParams(s.dp(135),-2));s.gap(page,10);}
         chosen=s.row();chosen.setMinimumHeight(s.dp(38));
         HorizontalScrollView selectedScroll=new HorizontalScrollView(s.activity);selectedScroll.setHorizontalScrollBarEnabled(false);
-        selectedScroll.addView(chosen);page.addView(selectedScroll,new LinearLayout.LayoutParams(-1,-2));
+        selectedScroll.addView(chosen);controls.addView(selectedScroll,new LinearLayout.LayoutParams(-1,-2));
         search=new EditText(s.activity);search.setSingleLine(true);search.setTextColor(s.ink());search.setHintTextColor(s.muted());
         search.setHint("搜索按键");search.setContentDescription("搜索按键");search.setTextSize(14);s.pad(search,10,4);
-        s.bg(search,"crown_config_input_bg");page.addView(search,new LinearLayout.LayoutParams(-1,s.dp(40)));
-        HorizontalScrollView scroller=new HorizontalScrollView(s.activity);scroller.setHorizontalScrollBarEnabled(false);
-        LinearLayout categories=s.row();scroller.addView(categories);s.addFull(page,scroller,5);
+        s.bg(search,"crown_config_input_bg");controls.addView(search,new LinearLayout.LayoutParams(-1,s.dp(40)));
+        LinearLayout categories=landscape?s.column():s.row();s.addFull(controls,categories,5);
         for(int i=0;i<tabs.length;i++){final int n=i;TextView button=s.button(tabs[i],"按键分类"+tabs[i],"crown_segment_unselected_bg",()->{
-            tab=n;if(search.length()!=0)search.setText("");refresh();});categories.addView(button,new LinearLayout.LayoutParams(s.dp(51),s.dp(36)));s.gap(categories,3);tabButtons.add(button);}
+            switchTab(n);});
+            LinearLayout.LayoutParams tabParams=landscape?new LinearLayout.LayoutParams(-1,s.dp(36)):s.weighted(36);
+            if(landscape)tabParams.bottomMargin=s.dp(4);else tabParams.rightMargin=s.dp(3);
+            categories.addView(button,tabParams);tabButtons.add(button);}
         grid=s.column();results=new ScrollView(s.activity);results.addView(grid);
-        int availableHeight=Math.round(s.activity.getResources().getDisplayMetrics().heightPixels*.31f);
-        page.addView(results,new LinearLayout.LayoutParams(-1,Math.min(s.dp(285),Math.max(s.dp(68),availableHeight))));
+        int availableHeight=metrics.heightPixels-s.dp(landscape?120:205);
+        bodyHeight=Math.max(s.dp(102),Math.min(s.dp(340),availableHeight));
+        page.addView(results,landscape?new LinearLayout.LayoutParams(0,bodyHeight,1):new LinearLayout.LayoutParams(-1,bodyHeight));
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence a,int st,int c,int f){}
             public void afterTextChanged(Editable e){refresh();} public void onTextChanged(CharSequence a,int st,int b,int c){}});
         dialog=s.dialog().setTitle(title).setView(page).setNegativeButton("取消",null).setPositiveButton("应用",null).create();
@@ -59,41 +73,53 @@ final class BindingPicker {
             done.accept(android.text.TextUtils.join(",",selected));dialog.dismiss();
         });});
         page.setFocusableInTouchMode(true);page.requestFocus();refresh();dialog.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().setLayout(
+            Math.min(s.dp(760),s.activity.getResources().getDisplayMetrics().widthPixels-s.dp(28)),-2);
     }
     private boolean matches(String key){
         String k=key.toLowerCase(Locale.ROOT),query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        if(!query.isEmpty())return k.contains(query);
-        switch(tab){
-            case 0:return ",w,a,s,d,q,e,c,esc,escape,space,shift,leftshift,ctrl,leftcontrol,tab,enter,return,lmb,rmb,mouse0,mouse1,".contains(","+k+",");
-            case 1:return k.matches("[a-z]");
-            case 2:return k.matches("(alpha|keypad|num)?[0-9]")||k.startsWith("keypad");
-            case 3:return !k.matches("[a-z0-9]")&&!isMouse(k)&&!isPad(k)&&!k.startsWith("alpha")&&!k.startsWith("keypad");
-            case 4:return isMouse(k);
-            case 5:return isPad(k);
-            default:return true;
-        }
+        return query.isEmpty() || k.contains(query) || DeviceDrawing.mouseLabel(key).toLowerCase(Locale.ROOT).contains(query);
     }
+    private void switchTab(int index){tab=index;if(search.length()!=0)search.setText("");refresh();results.scrollTo(0,0);}
     private static boolean isMouse(String k){return k.startsWith("mouse")||k.startsWith("scroll")||k.contains("wheel")||k.matches("[lrm]mb");}
     private static boolean isPad(String k){return k.startsWith("joystick")||k.startsWith("gamepad");}
+    private void choose(String key){
+        if(selected.contains(key))selected.remove(key);
+        else if(!multi){selected.clear();selected.add(key);}
+        else if(selected.size()<5)selected.add(key);
+        else {Toast.makeText(s.activity,"一个组合最多五个键",Toast.LENGTH_SHORT).show();return;}
+        int scroll=results.getScrollY();refresh();results.post(()->results.scrollTo(0,scroll));
+    }
     private void refresh(){
         chosen.removeAllViews();
         if(selected.isEmpty())chosen.addView(s.text(multi?"依次点选，最多五个键":"点选要绑定的键",12,s.muted(),false));
         for(int i=0;i<selected.size();i++){
-            String k=selected.get(i);TextView cap=s.button((multi?(i+1)+" · ":"")+k+" ×","移除 "+k,"crown_picker_row_selected_bg",()->{selected.remove(k);refresh();});
+            String k=selected.get(i);TextView cap=s.button((multi?(i+1)+" · ":"")+DeviceDrawing.mouseLabel(k)+" ×","移除 "+k,"crown_picker_row_selected_bg",()->{selected.remove(k);refresh();});
             chosen.addView(cap,new LinearLayout.LayoutParams(-2,s.dp(34)));s.gap(chosen,4);
         }
         for(int i=0;i<tabs.length;i++)s.bg(tabButtons.get(i),i==tab?"crown_segment_selected_bg":"crown_segment_unselected_bg");
-        grid.removeAllViews();LinearLayout row=null;int count=0;
+        grid.removeAllViews();
+        search.setVisibility(tab==3?View.VISIBLE:View.GONE);
+        if(tab==0){
+            LinearLayout pages=s.row();grid.addView(pages);
+            String[] labels={"主键盘","导航 / 功能","数字小键盘"};
+            for(int i=0;i<labels.length;i++){final int index=i;pages.addView(s.button(labels[i],"键盘区 "+labels[i],
+                i==keyboardPage?"crown_segment_selected_bg":"crown_segment_unselected_bg",()->{keyboardPage=index;refresh();}),s.weighted(35));}
+            devices.show(grid,new String[]{"keyboard_main","keyboard_nav","keyboard_numpad"}[keyboardPage],Math.max(s.dp(115),bodyHeight-s.dp(37)));return;
+        }
+        if(tab==1){
+            devices.show(grid,"mouse_drawing",Math.max(s.dp(134),bodyHeight-s.dp(38)));
+            LinearLayout extra=s.row();s.addFull(grid,extra,3);
+            for(String k:new String[]{"ScrollLeft","ScrollRight","Mouse5","Mouse6"})if(keys.contains(k))
+                extra.addView(s.button(DeviceDrawing.mouseLabel(k),"按键 "+k,selected.contains(k)?"crown_picker_row_selected_bg":"crown_picker_row_normal_bg",()->choose(k)),s.weighted(34));
+            return;
+        }
+        if(tab==2){devices.show(grid,"gamepad_drawing",bodyHeight);return;}
+        LinearLayout row=null;int count=0;
         for(String key:keys){
             if(!matches(key))continue;
             if(count%4==0){row=s.row();s.addFull(grid,row,4);}else s.gap(row,3);
-            TextView cap=s.button(key,"按键 "+key,selected.contains(key)?"crown_picker_row_selected_bg":"crown_picker_row_normal_bg",()->{
-                if(selected.contains(key))selected.remove(key);
-                else if(!multi){selected.clear();selected.add(key);}
-                else if(selected.size()<5)selected.add(key);
-                else Toast.makeText(s.activity,"一个组合最多五个键",Toast.LENGTH_SHORT).show();
-                int y=results.getScrollY();refresh();results.post(()->results.scrollTo(0,y));
-            });
+            TextView cap=s.button(key,"按键 "+key,selected.contains(key)?"crown_picker_row_selected_bg":"crown_picker_row_normal_bg",()->choose(key));
             cap.setMaxLines(2);cap.setTextSize(key.length()>8?10:12);cap.setGravity(Gravity.CENTER);row.addView(cap,s.weighted(41));count++;
         }
         if(count==0)grid.addView(s.text("没有匹配的按键",13,s.muted(),false));

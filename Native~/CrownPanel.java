@@ -19,6 +19,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.unity3d.player.UnityPlayer;
@@ -131,7 +132,7 @@ public final class CrownPanel extends LinearLayout {
     void notice(String text){Toast.makeText(activity,text,Toast.LENGTH_SHORT).show();}
     private void update(JSONObject next,String extra){
         boolean oldEdit=editing();String oldId=selected();
-        state=next;extension=extra;
+        state=next;extension=extra;applyPointerSettings();
         int version=state.optInt("selectionVersion",-1);
         if(open&&editing()&&((awaitSelection&&!selected().isEmpty())||
             (oldEdit&&version!=lastSelectionVersion&&lastSelectionVersion!=-1&&!selected().isEmpty()&&
@@ -292,11 +293,77 @@ public final class CrownPanel extends LinearLayout {
     private void input(){
         boolean touch=flag("touchEnabled",true),vibrate=flag("vibration",false);
         line("phc_hand_tap","触控输入",touch?"已开启":"已关闭","触控输入开关",()->send("appearance:touchEnabled:"+(touch?0:1)));
+        boolean relative=prefs.getBoolean("relativePointer",false);
+        line("ic_mouse_cute","指针模式",relative?"触摸板 · 相对移动":"直接触摸 · 点按落点","指针模式",()->{
+            String[] modes={"直接触摸","触摸板指针"};
+            s.dialog().setTitle("指针模式").setSingleChoiceItems(modes,relative?1:0,(dialog,index)->{
+                prefs.edit().putBoolean("relativePointer",index==1).apply();
+                applyPointerSettings();signature="";render();dialog.dismiss();
+            }).setNegativeButton("取消",null).show();
+        });
+        if(relative){
+            line("ic_pan_zoom_cute","指针与滚动速度","指针 "+prefs.getInt("pointerSpeed",100)+"%  ·  滚动 "+prefs.getInt("pointerScroll",100)+"%",
+                "指针与滚动速度",this::pointerSpeeds);
+            boolean motion=prefs.getBoolean("pointerMotionOnly",false),doubleDrag=prefs.getBoolean("pointerDoubleDrag",false);
+            line("ic_mouse_cute","仅移动指针",motion?"已开启":"轻点左击，双指轻点右击，双指滑动滚动","仅移动指针",()->pointerToggle("pointerMotionOnly",!motion));
+            if(!motion)line("phc_hand_tap","双击按住拖动",doubleDrag?"已开启":"长按 650 毫秒可拖动","双击按住拖动",()->pointerToggle("pointerDoubleDrag",!doubleDrag));
+            if(!motion&&doubleDrag)line("phc_hand_tap","双击识别间隔",prefs.getInt("pointerDoubleTapMs",125)+" 毫秒","双击识别间隔",this::pointerDoubleTapTime);
+        }
         line("ic_keyboard_cute","虚拟键盘","全屏按键面板","全屏实体键盘",()->go(Page.KEYBOARD));
         line("phc_keyboard","系统软键盘","输入文字并发送给当前文本框","系统软键盘",this::ime);
         line("ic_send_keys_cute","发送按键","选择按键或组合","发送按键",()->picker("发送按键","",true,b->send("tap:"+b)));
         line("ic_rumble_cute","触控振动",vibrate?"已开启":"已关闭","触控振动",()->{
             prefs.edit().putBoolean("haptics",!vibrate).apply();send("appearance:vibration:"+(vibrate?0:1));});
+    }
+    private void pointerToggle(String key,boolean value){
+        prefs.edit().putBoolean(key,value).apply();applyPointerSettings();signature="";render();
+    }
+    private void applyPointerSettings(){
+        windowControls.pointerSettings(flag("touchEnabled",true)&&prefs.getBoolean("relativePointer",false)&&!editing(),
+            prefs.getBoolean("pointerMotionOnly",false),prefs.getBoolean("pointerDoubleDrag",false),
+            prefs.getInt("pointerSpeed",100),prefs.getInt("pointerScroll",100),prefs.getInt("pointerDoubleTapMs",125));
+        windowControls.measureViewport(interactiveArea());
+    }
+    private void pointerSpeeds(){
+        LinearLayout content=s.column();s.pad(content,16,8);
+        int[] values={prefs.getInt("pointerSpeed",100),prefs.getInt("pointerScroll",100)};
+        String[] labels={"指针速度","滚动速度"};
+        for(int i=0;i<2;i++){
+            final int n=i;TextView value=s.text(labels[n]+"  "+values[n]+"%",14,s.ink(),true);content.addView(value);
+            android.widget.SeekBar bar=new android.widget.SeekBar(activity);bar.setMax((i==0?1000:500)-1);
+            bar.setProgress(values[i]-1);bar.setContentDescription(labels[n]);content.addView(bar,new LayoutParams(-1,s.dp(42)));
+            bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+                public void onStartTrackingTouch(android.widget.SeekBar b){}
+                public void onStopTrackingTouch(android.widget.SeekBar b){}
+                public void onProgressChanged(android.widget.SeekBar b,int v,boolean user){values[n]=v+1;value.setText(labels[n]+"  "+values[n]+"%");}
+            });
+        }
+        s.dialog().setTitle("指针与滚动速度").setView(content).setNegativeButton("取消",null)
+            .setNeutralButton("恢复 100%",(d,w)->saveSpeeds(100,100))
+            .setPositiveButton("应用",(d,w)->saveSpeeds(values[0],values[1])).show();
+    }
+    private void saveSpeeds(int speed,int scroll){
+        prefs.edit().putInt("pointerSpeed",speed).putInt("pointerScroll",scroll).apply();
+        applyPointerSettings();signature="";render();
+    }
+    private void pointerDoubleTapTime(){
+        LinearLayout content=s.column();s.pad(content,16,8);
+        int initial=prefs.getInt("pointerDoubleTapMs",125);
+        TextView value=s.text(initial+" 毫秒",14,s.ink(),true);content.addView(value);
+        SeekBar slider=new SeekBar(activity);slider.setContentDescription("双击间隔滑块");
+        slider.setMax(39);slider.setProgress(initial/25-1);content.addView(slider,new LayoutParams(-1,s.dp(42)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+            public void onProgressChanged(SeekBar bar,int progress,boolean user){value.setText((progress+1)*25+" 毫秒");}
+        });
+        s.dialog().setTitle("双击识别间隔").setView(content).setNegativeButton("取消",null)
+            .setNeutralButton("恢复 125 毫秒",(d,w)->saveDoubleTapTime(125))
+            .setPositiveButton("应用",(d,w)->saveDoubleTapTime((slider.getProgress()+1)*25)).show();
+    }
+    private void saveDoubleTapTime(int value){
+        prefs.edit().putInt("pointerDoubleTapMs",value).apply();
+        applyPointerSettings();signature="";render();
     }
     private void keyboard(){physicalKeyboard=new LocalKeyboard(this);physicalKeyboard.populate();}
     @Override public void onWindowFocusChanged(boolean focused){
