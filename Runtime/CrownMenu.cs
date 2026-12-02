@@ -12,6 +12,7 @@ namespace UnityCrown
         private static CrownMenu instance;
         private static string extensionLabel = "";
         private static Action extensionAction;
+        private static Action extensionShortcut;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         public static void Install()
@@ -25,8 +26,14 @@ namespace UnityCrown
 
         public static void SetExtension(string label, Action open)
         {
+            SetExtension(label, open, null);
+        }
+
+        public static void SetExtension(string label, Action open, Action shortcut)
+        {
             extensionLabel = open == null ? "" : label ?? "";
             extensionAction = open;
+            extensionShortcut = open != null ? shortcut : null;
             if (instance != null) instance.Refresh("status");
         }
 
@@ -34,6 +41,7 @@ namespace UnityCrown
         public void Receive(string command)
         {
             if (command == "extension") { if (extensionAction != null) extensionAction(); return; }
+            if (command == "extensionShortcut") { if (extensionShortcut != null) extensionShortcut(); return; }
             if (command == "editCombo0") { TouchControls.Crown("edit"); command = "selectCombo0"; }
             Refresh(command);
         }
@@ -54,7 +62,7 @@ namespace UnityCrown
             using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
             using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
             using (var panel = new AndroidJavaClass("io.github.unitycrown.CrownPanel"))
-                panel.CallStatic("attach",activity,state,extensionLabel);
+                panel.CallStatic("attach",activity,state,extensionLabel,extensionShortcut != null);
         }
 
         internal static void RefreshState()

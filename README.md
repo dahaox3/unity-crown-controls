@@ -4,13 +4,13 @@
 
 ## 安装
 
-在 Unity Package Manager 选择 **Add package from git URL**，输入：
+在 Unity Package Manager 选择 **Add package from git URL**。使用含图示换键、触摸板和王冠双击入口的版本时，粘贴以下地址。
 
 ```text
-https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.3
+https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.4-rc.1
 ```
 
-该地址固定到已发布的 v0.2.3。要试用开发中的图形改键与触摸板，将 `#` 后的值换成对应的分支名或提交哈希。
+`unity-v0.2.4-rc.1` 固定到本次验收的提交。需要原稳定版时可固定到 `unity-v0.2.3`。
 
 包的最低 Unity 版本为 2022.3，使用 uGUI 与传统 Input Manager。v0.2.3 增加了 Unity 6000.0.77f1 的 Android Activity 视图定位，用于横屏留边时的王冠和虚拟按键。把 **Active Input Handling** 设为 **Input Manager (Old)** 或 **Both**。在包详情的 **Samples** 里导入 **Input Demo**，打开示例场景并构建到 Android 即可试用。
 
@@ -53,7 +53,15 @@ TouchControls.Install();
 CrownMenu.Install();
 ```
 
-配置标识用来隔离不同游戏的本地偏好。`Configure` 中的方向、按键和组合只决定初始布局。玩家进入编辑器后可以放置其他控件和键位。实际响应取决于游戏脚本读取的输入。例如可以给横版游戏加 W 键，只有游戏处理 W 时才会产生对应动作。已有游戏可以通过 `CrownMenu.SetExtension("游戏工具", OpenMyTools)` 添加专用功能入口。
+配置标识用来隔离不同游戏的本地偏好。`Configure` 中的方向、按键和组合只决定初始布局。玩家进入编辑器后可以放置其他控件和键位。实际响应取决于游戏脚本读取的输入。例如可以给横版游戏加 W 键，只有游戏处理 W 时才会产生对应动作。
+
+用 `SetExtension` 接入游戏自己的工具面板。第二个参数绑定王冠主菜单中的入口，第三个参数绑定浮动王冠的双击操作。
+
+```csharp
+CrownMenu.SetExtension("游戏工具", OpenMyTools, OpenQuickPanel);
+```
+
+`OpenMyTools` 和 `OpenQuickPanel` 由游戏项目提供。使用两参数的 `SetExtension("游戏工具", OpenMyTools)` 可仅注册菜单入口。启用双击后，单击按 Android 的系统双击时限确认，拖动会取消本次点击。
 
 ## 源码和来源
 
