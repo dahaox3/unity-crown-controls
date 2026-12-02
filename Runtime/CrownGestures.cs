@@ -202,7 +202,7 @@ namespace UnityCrown
                 case "trackpad":Relative(Vector2.zero);break;
                 case "move":Relative(Vector2.zero);Sequence(f.outputs[0],true);break;
                 case "mouse":
-                    if(e.pointerMode){rightModes++;Shield();break;}
+                    if(e.pointerMode&&!relativeMode){rightModes++;Shield();break;}
                     Relative(Vector2.zero);
                     Sequence(f.outputs[0],true);break;
                 default:Sequence(f.outputs[0],true);break;
@@ -239,7 +239,7 @@ namespace UnityCrown
                 if((p-c.start).sqrMagnitude>36f)c.used=true;
                 if(e.type=="move" || c.used || c.dragging)Relative(GameDelta(c,p-c.last));
             }
-            if(e.pointerMode && !c.used && (p-c.start).sqrMagnitude>f.rect.width*f.rect.width*.12f){c.used=true;SetRight(c,p);}
+            if(!relativeMode && e.pointerMode && !c.used && (p-c.start).sqrMagnitude>f.rect.width*f.rect.width*.12f){c.used=true;SetRight(c,p);}
         }
         void End(Contact c,Vector2 p,bool cancelled)
         {
@@ -283,7 +283,7 @@ namespace UnityCrown
                     int part=Sector(f,p);if(!cancelled && part>=0)Pulse(f.outputs[part]);break;
                 case "combo":Chord(f,false);break;
                 case "mouse":
-                    if(e.pointerMode){
+                    if(e.pointerMode&&!relativeMode){
                         rightModes=Mathf.Max(0,rightModes-1);
                         if(!c.used && !cancelled){rightLatch=!rightLatch;Debug.Log("[UnityCrown] Touch right mode="+rightLatch);}
                         Shield();break;
@@ -318,6 +318,7 @@ namespace UnityCrown
             if(pendingUp.Count>0 && !Mask){released.UnionWith(pendingUp);pendingUp.Clear();}
             foreach(var keys in pulses)Sequence(keys,false);pulses.Clear();
             KeyboardFrame();
+            PumpPointer();
             while(queuedTaps.Count>0)Pulse(queuedTaps.Dequeue());
             if(!windowCanvas && Screen.safeArea.width>0 && Screen.safeArea!=safe)Layout(true);
             PumpWindowEvents();
@@ -347,6 +348,7 @@ namespace UnityCrown
         }
         void ReleaseAll(bool suppress)
         {
+            pointerEvents.Clear();padHeld.Clear();
             foreach(var pair in held)pendingUp.Add(pair.Key);
             held.Clear();pressed.Clear();released.Clear();pulses.Clear();queuedTaps.Clear();keyboardEvents.Clear();keyboardHeld.Clear();
             foreach(var c in contacts.Values){if(c.external)ignoredWindowFingers.Add(c.finger);contactPool.Push(c);}contacts.Clear();
@@ -360,7 +362,7 @@ namespace UnityCrown
             foreach(var f in faces){f.axis=Vector2.zero;f.latch=false;f.fingers=0;if(f.element.type=="wheel")((CrownControlGraphic)f.image).PreviewSector(-1);Paint(f);}
             quarantine=suppress && Input.touchCount>0;Shield();
         }
-        void Update(){Sample();}
+        void Update(){SyncPointerModule();Sample();}
         void OnApplicationFocus(bool focused){if(!focused)ReleaseAll(true);}
         void OnApplicationPause(bool paused){if(paused)ReleaseAll(true);}
         void OnDestroy()
@@ -393,6 +395,7 @@ namespace UnityCrown
         Vector2 physicalAtRelative;
         Vector3 PointerPosition(Vector3 physical,bool mousePresent,bool mousePressed)
         {
+            if(relativeMode && hasPosition)return pointer;
             if(holdPointer && !hadTouches && mousePresent &&
                (((Vector2)physical-physicalAtRelative).sqrMagnitude>.0625f || mousePressed))holdPointer=false;
             if(!Mask && !hadTouches && !holdPointer)return physical;

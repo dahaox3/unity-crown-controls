@@ -19,6 +19,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.unity3d.player.UnityPlayer;
@@ -49,6 +50,10 @@ public final class CrownPanel extends LinearLayout {
     private Page page=Page.HOME;
     private String extension="",signature="";
     private boolean open,dragging,awaitSelection;
+    private boolean extensionShortcut,pendingHandleTap,secondHandleTap;
+    private long handleDownTime,firstHandleUpTime;
+    private float firstHandleX,firstHandleY;
+    private final Runnable confirmHandleTap=this::performHandleTap;
     private String exportField="", importCommand="";
     private float x,y,downX,downY,touchOffsetX,touchOffsetY,dragStartX,dragStartY;
     private int dragPointer=-1;
@@ -57,13 +62,17 @@ public final class CrownPanel extends LinearLayout {
     private LocalKeyboard physicalKeyboard;
 
     public static void attach(Activity activity,String payload,String extension) {
+        attach(activity,payload,extension,false);
+    }
+
+    public static void attach(Activity activity,String payload,String extension,boolean shortcut) {
         activity.runOnUiThread(()->{
             if(activity.isFinishing()||activity.isDestroyed())return;
             FrameLayout root=activity.findViewById(android.R.id.content);
             if(root==null)return;
             CrownPanel panel=root.findViewWithTag(OWNER);
             if(panel==null)panel=new CrownPanel(activity,root);
-            try{panel.update(new JSONObject(payload),extension==null?"":extension);}
+            try{panel.update(new JSONObject(payload),extension==null?"":extension,shortcut);}
             catch(org.json.JSONException e){android.util.Log.e("UnityCrown","Invalid Crown state",e);}
         });
     }
@@ -119,7 +128,7 @@ public final class CrownPanel extends LinearLayout {
         collapsed.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{
             if(l!=ol||t!=ot||r!=or_||b!=ob){v.invalidate();root.postInvalidateOnAnimation();}
         });
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{if(r-l!=or_-ol||b-t!=ob-ot){endDrag(true,false);place();updateGrid();}});
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->{if(r-l!=or_-ol||b-t!=ob-ot){endDrag(true,null);place();updateGrid();}});
         getViewTreeObserver().addOnGlobalLayoutListener(()->{windowControls.measureViewport(interactiveArea());updateGrid();place();});
         render();
     }
@@ -129,9 +138,10 @@ public final class CrownPanel extends LinearLayout {
     String selectedLabel(){return state.optString("selectedLabel",state.optString("label",selected()));}
     void send(String cmd){UnityPlayer.UnitySendMessage(OWNER,"Receive",cmd);}
     void notice(String text){Toast.makeText(activity,text,Toast.LENGTH_SHORT).show();}
-    private void update(JSONObject next,String extra){
+    private void update(JSONObject next,String extra,boolean shortcut){
         boolean oldEdit=editing();String oldId=selected();
-        state=next;extension=extra;
+        state=next;extension=extra;extensionShortcut=shortcut;applyPointerSettings();
+        if(!hasHandleShortcut())clearHandleTap();
         int version=state.optInt("selectionVersion",-1);
         if(open&&editing()&&((awaitSelection&&!selected().isEmpty())||
             (oldEdit&&version!=lastSelectionVersion&&lastSelectionVersion!=-1&&!selected().isEmpty()&&
@@ -149,6 +159,7 @@ public final class CrownPanel extends LinearLayout {
         }
     }
     void go(Page target){
+        clearHandleTap();
         if(page==Page.KEYBOARD&&target!=Page.KEYBOARD&&physicalKeyboard!=null)physicalKeyboard.release();
         open=true;page=target;signature="";scroller.scrollTo(0,0);render();
     }
@@ -292,16 +303,82 @@ public final class CrownPanel extends LinearLayout {
     private void input(){
         boolean touch=flag("touchEnabled",true),vibrate=flag("vibration",false);
         line("phc_hand_tap","触控输入",touch?"已开启":"已关闭","触控输入开关",()->send("appearance:touchEnabled:"+(touch?0:1)));
+        boolean relative=prefs.getBoolean("relativePointer",false);
+        line("ic_mouse_cute","指针模式",relative?"触摸板 · 相对移动":"直接触摸 · 点按落点","指针模式",()->{
+            String[] modes={"直接触摸","触摸板指针"};
+            s.dialog().setTitle("指针模式").setSingleChoiceItems(modes,relative?1:0,(dialog,index)->{
+                prefs.edit().putBoolean("relativePointer",index==1).apply();
+                applyPointerSettings();signature="";render();dialog.dismiss();
+            }).setNegativeButton("取消",null).show();
+        });
+        if(relative){
+            line("ic_pan_zoom_cute","指针与滚动速度","指针 "+prefs.getInt("pointerSpeed",100)+"%  ·  滚动 "+prefs.getInt("pointerScroll",100)+"%",
+                "指针与滚动速度",this::pointerSpeeds);
+            boolean motion=prefs.getBoolean("pointerMotionOnly",false),doubleDrag=prefs.getBoolean("pointerDoubleDrag",false);
+            line("ic_mouse_cute","仅移动指针",motion?"已开启":"轻点左击，双指轻点右击，双指滑动滚动","仅移动指针",()->pointerToggle("pointerMotionOnly",!motion));
+            if(!motion)line("phc_hand_tap","双击按住拖动",doubleDrag?"已开启":"长按 650 毫秒可拖动","双击按住拖动",()->pointerToggle("pointerDoubleDrag",!doubleDrag));
+            if(!motion&&doubleDrag)line("phc_hand_tap","双击识别间隔",prefs.getInt("pointerDoubleTapMs",125)+" 毫秒","双击识别间隔",this::pointerDoubleTapTime);
+        }
         line("ic_keyboard_cute","虚拟键盘","全屏按键面板","全屏实体键盘",()->go(Page.KEYBOARD));
         line("phc_keyboard","系统软键盘","输入文字并发送给当前文本框","系统软键盘",this::ime);
         line("ic_send_keys_cute","发送按键","选择按键或组合","发送按键",()->picker("发送按键","",true,b->send("tap:"+b)));
         line("ic_rumble_cute","触控振动",vibrate?"已开启":"已关闭","触控振动",()->{
             prefs.edit().putBoolean("haptics",!vibrate).apply();send("appearance:vibration:"+(vibrate?0:1));});
     }
+    private void pointerToggle(String key,boolean value){
+        prefs.edit().putBoolean(key,value).apply();applyPointerSettings();signature="";render();
+    }
+    private void applyPointerSettings(){
+        windowControls.pointerSettings(flag("touchEnabled",true)&&prefs.getBoolean("relativePointer",false)&&!editing(),
+            prefs.getBoolean("pointerMotionOnly",false),prefs.getBoolean("pointerDoubleDrag",false),
+            prefs.getInt("pointerSpeed",100),prefs.getInt("pointerScroll",100),prefs.getInt("pointerDoubleTapMs",125));
+        windowControls.measureViewport(interactiveArea());
+    }
+    private void pointerSpeeds(){
+        LinearLayout content=s.column();s.pad(content,16,8);
+        int[] values={prefs.getInt("pointerSpeed",100),prefs.getInt("pointerScroll",100)};
+        String[] labels={"指针速度","滚动速度"};
+        for(int i=0;i<2;i++){
+            final int n=i;TextView value=s.text(labels[n]+"  "+values[n]+"%",14,s.ink(),true);content.addView(value);
+            android.widget.SeekBar bar=new android.widget.SeekBar(activity);bar.setMax((i==0?1000:500)-1);
+            bar.setProgress(values[i]-1);bar.setContentDescription(labels[n]);content.addView(bar,new LayoutParams(-1,s.dp(42)));
+            bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+                public void onStartTrackingTouch(android.widget.SeekBar b){}
+                public void onStopTrackingTouch(android.widget.SeekBar b){}
+                public void onProgressChanged(android.widget.SeekBar b,int v,boolean user){values[n]=v+1;value.setText(labels[n]+"  "+values[n]+"%");}
+            });
+        }
+        s.dialog().setTitle("指针与滚动速度").setView(content).setNegativeButton("取消",null)
+            .setNeutralButton("恢复 100%",(d,w)->saveSpeeds(100,100))
+            .setPositiveButton("应用",(d,w)->saveSpeeds(values[0],values[1])).show();
+    }
+    private void saveSpeeds(int speed,int scroll){
+        prefs.edit().putInt("pointerSpeed",speed).putInt("pointerScroll",scroll).apply();
+        applyPointerSettings();signature="";render();
+    }
+    private void pointerDoubleTapTime(){
+        LinearLayout content=s.column();s.pad(content,16,8);
+        int initial=prefs.getInt("pointerDoubleTapMs",125);
+        TextView value=s.text(initial+" 毫秒",14,s.ink(),true);content.addView(value);
+        SeekBar slider=new SeekBar(activity);slider.setContentDescription("双击间隔滑块");
+        slider.setMax(39);slider.setProgress(initial/25-1);content.addView(slider,new LayoutParams(-1,s.dp(42)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+            public void onProgressChanged(SeekBar bar,int progress,boolean user){value.setText((progress+1)*25+" 毫秒");}
+        });
+        s.dialog().setTitle("双击识别间隔").setView(content).setNegativeButton("取消",null)
+            .setNeutralButton("恢复 125 毫秒",(d,w)->saveDoubleTapTime(125))
+            .setPositiveButton("应用",(d,w)->saveDoubleTapTime((slider.getProgress()+1)*25)).show();
+    }
+    private void saveDoubleTapTime(int value){
+        prefs.edit().putInt("pointerDoubleTapMs",value).apply();
+        applyPointerSettings();signature="";render();
+    }
     private void keyboard(){physicalKeyboard=new LocalKeyboard(this);physicalKeyboard.populate();}
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(!focused){endDrag(true,false);if(physicalKeyboard!=null)physicalKeyboard.release();}
+        if(!focused){endDrag(true,null);if(physicalKeyboard!=null)physicalKeyboard.release();}
     }
     private void ime(){send("textBegin");ask("系统软键盘","输入文字","",1024,t->{closePanel();send("text:"+t);});}
     void confirm(String msg,Runnable action){s.dialog().setMessage(msg).setNegativeButton("取消",null).setPositiveButton("确定",(d,i)->action.run()).show();}
@@ -461,34 +538,68 @@ public final class CrownPanel extends LinearLayout {
         prefs.edit().putFloat(key,fallback).apply();return fallback;
     }
     private void savePosition(){prefs.edit().putFloat("x",x).putFloat("y",y).apply();}
-    private void endDrag(boolean cancel,boolean click){
+    private boolean hasHandleShortcut(){return extensionShortcut&&!extension.isEmpty()&&!editing();}
+    private void clearHandleTap(){
+        collapsed.removeCallbacks(confirmHandleTap);
+        pendingHandleTap=false;secondHandleTap=false;
+    }
+    private void performHandleTap(){
+        clearHandleTap();
+        if(!open&&collapsed.isShown())collapsed.performClick();
+    }
+    private void handleTap(MotionEvent released){
+        if(!hasHandleShortcut()){
+            performHandleTap();return;
+        }
+        if(secondHandleTap&&released.getEventTime()-handleDownTime<ViewConfiguration.getLongPressTimeout()){
+            clearHandleTap();
+            if(prefs.getBoolean("haptics",false))
+                collapsed.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+            send("extensionShortcut");return;
+        }
+        secondHandleTap=false;pendingHandleTap=true;
+        firstHandleUpTime=released.getEventTime();firstHandleX=downX;firstHandleY=downY;
+        collapsed.postDelayed(confirmHandleTap,ViewConfiguration.getDoubleTapTimeout());
+    }
+    @Override protected void onDetachedFromWindow(){
+        clearHandleTap();super.onDetachedFromWindow();
+    }
+    private void endDrag(boolean cancel,MotionEvent click){
+        if(cancel)clearHandleTap();
         if(dragPointer<0)return;
         boolean moved=dragging;dragPointer=-1;dragging=false;
         root.requestDisallowInterceptTouchEvent(false);
         if(cancel){x=dragStartX;y=dragStartY;place();}
         else if(moved)savePosition();
-        else if(click)collapsed.performClick();
+        else if(click!=null)handleTap(click);
     }
     private boolean drag(View v,MotionEvent e){
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             dragPointer=e.getPointerId(0);dragging=false;dragStartX=x;dragStartY=y;
             downX=e.getRawX();downY=e.getRawY();touchOffsetX=e.getX();touchOffsetY=e.getY();
+            handleDownTime=e.getEventTime();
+            long gap=handleDownTime-firstHandleUpTime;
+            boolean second=pendingHandleTap&&hasHandleShortcut()&&gap>=0&&gap<=ViewConfiguration.getDoubleTapTimeout()
+                &&Math.hypot(downX-firstHandleX,downY-firstHandleY)<=ViewConfiguration.get(activity).getScaledDoubleTapSlop();
+            clearHandleTap();secondHandleTap=second;
             root.requestDisallowInterceptTouchEvent(true);return true;
         }
-        if(action==MotionEvent.ACTION_CANCEL){endDrag(true,false);return true;}
+        if(action==MotionEvent.ACTION_CANCEL){endDrag(true,null);return true;}
         int index=e.findPointerIndex(dragPointer);if(index<0)return true;
-        if(action==MotionEvent.ACTION_POINTER_DOWN)return true;
+        if(action==MotionEvent.ACTION_POINTER_DOWN){clearHandleTap();return true;}
         boolean up=action==MotionEvent.ACTION_UP || (action==MotionEvent.ACTION_POINTER_UP && e.getActionIndex()==index);
         if(!up && action!=MotionEvent.ACTION_MOVE)return true;
         float rawX=e.getRawX()+e.getX(index)-e.getX(0),rawY=e.getRawY()+e.getY(index)-e.getY(0);
-        if(Math.hypot(rawX-downX,rawY-downY)>ViewConfiguration.get(activity).getScaledTouchSlop())dragging=true;
+        if(!dragging&&Math.hypot(rawX-downX,rawY-downY)>ViewConfiguration.get(activity).getScaledTouchSlop()){
+            dragging=true;clearHandleTap();
+        }
         if(dragging){
             Rect r=handleArea();int[] origin=new int[2];root.getLocationOnScreen(origin);
             x=unit((rawX-origin[0]-touchOffsetX-r.left)/Math.max(1,r.width()-collapsed.getWidth()));
             y=unit((rawY-origin[1]-touchOffsetY-r.top)/Math.max(1,r.height()-collapsed.getHeight()));place();
         }
-        if(up)endDrag(false,action==MotionEvent.ACTION_UP);
+        if(up)endDrag(false,action==MotionEvent.ACTION_UP?e:null);
         return true;
     }
 }

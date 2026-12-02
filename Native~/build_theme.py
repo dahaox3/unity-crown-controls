@@ -1,11 +1,10 @@
 """Build the resource-only Android library from the Crown revision in this fork's history."""
 
-import io
 import re
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from build_archive import zip_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "59b946e59a13eb87ed062c4422a834766b2b7872"
@@ -22,6 +21,8 @@ crown_inspector_preview_bg crown_picker_row_normal_bg crown_picker_row_selected_
 crown_primary_button_bg crown_danger_button_bg crown_ghost_button_bg crown_header_mark_bg
 crown_segment_selected_bg crown_segment_unselected_bg crown_panel_footer_bg
 crown_gamepad_body_bg crown_gamepad_key_selector crown_gamepad_stick_selector crown_gamepad_face_selector
+mouse_left mouse_right mouse_bottom keyboard_key_refined_selector keyboard_key_accent_selector
+keyboard_modifier_refined_selector keyboard_modifier_single_selector keyboard_modifier_locked_selector
 """.split()
 ATTR_COLORS = {"colorControlNormal": "crown_text_primary", "appAccent": "ui_shell_accent",
                "appAccent20": "you_accent_20", "appAccent27": "you_accent_27"}
@@ -38,16 +39,6 @@ def qualify(text):
     return LOCAL_REF.sub(r"@\1/uc_\2", text)
 
 
-def zip_bytes(files):
-    target = io.BytesIO()
-    with ZipFile(target, "w") as archive:
-        for name, data in sorted(files.items()):
-            info = ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
-            info.compress_type = ZIP_DEFLATED
-            archive.writestr(info, data)
-    return target.getvalue()
-
-
 def values_files(files):
     # Track transitive color aliases in both themes. Leave framework @android resources alone.
     defaults = {}
@@ -59,9 +50,10 @@ def values_files(files):
              for node in ET.fromstring(upstream(f"{RES}/values-night/advance_setting_colors.xml"))
              if node.tag == "color"}
     defaults[("string", "game_menu_crown_function")] = "王冠"
-    for node in ET.fromstring(upstream(f"{RES}/values-zh-rCN/strings.xml")):
-        if node.tag == "string":
-            defaults[("string", node.attrib["name"])] = "".join(node.itertext()).replace("串流画布", "游戏画布")
+    for folder in ("values","values-zh-rCN"):
+        for node in ET.fromstring(upstream(f"{RES}/{folder}/strings.xml")):
+            if node.tag == "string":
+                defaults[("string", node.attrib["name"])] = "".join(node.itertext()).replace("串流画布", "游戏画布")
     colors = {key for key in defaults if key[0] == "color" and key[1].startswith("crown_")}
     needed = set(colors)
     for text in files.values():
@@ -118,6 +110,40 @@ def edit_palette():
     return qualify(ET.tostring(layout, encoding="unicode"))
 
 
+def device_layouts():
+    """Extract the actual device drawings without the streaming app's custom container."""
+    android = "{http://schemas.android.com/apk/res/android}"
+    doc = ET.fromstring(upstream(f"{RES}/layout/page_device.xml"))
+    styles = {s.get("name"): s for s in ET.fromstring(upstream(f"{RES}/values/styles.xml")) if s.tag == "style"}
+    roots = {e.get(android+"id","").split("/")[-1]: e for e in doc.iter()
+             if e.get(android+"id","").split("/")[-1] in ("mouse_drawing","gamepad_drawing")}
+    for label in ("main","nav","numpad"):
+        roots["keyboard_"+label] = ET.fromstring(upstream(f"{RES}/layout/layout_keyboard_{label}.xml"))
+
+    def style_attrs(name):
+        result = {}
+        base = styles[name].get("parent",name.rpartition(".")[0]).removeprefix("@style/")
+        if base in styles:
+            result.update(style_attrs(base))
+        for item in styles[name].findall("item"):
+            key = item.get("name","")
+            if key.startswith("android:"):
+                result[android+key[8:]] = item.text
+        return result
+
+    result = {}
+    for name, root in roots.items():
+        root.attrib.pop(android+"visibility",None)
+        for node in root.iter():
+            style = node.attrib.pop("style","")
+            if style:
+                node.attrib = {**style_attrs(style.split("/")[-1]), **node.attrib}
+            if node.tag == "TextView" and node.get(android+"tag"):
+                node.set(android+"textColor","@color/crown_text_primary")
+        result[f"res/layout/uc_{name}.xml"] = qualify(ET.tostring(root,encoding="unicode"))
+    return result
+
+
 def main():
     files = {f"res/drawable/uc_{name}.xml": qualify(upstream(f"{RES}/drawable/{name}.xml"))
              for name in DRAWABLES}
@@ -125,6 +151,7 @@ def main():
     title = title.replace("androidx.appcompat.widget.AppCompatImageView", "ImageView").replace("app:tint=", "android:tint=")
     files["res/layout/uc_crown_page_title.xml"] = qualify(title)
     files["res/layout/uc_edit_palette.xml"] = edit_palette()
+    files.update(device_layouts())
     values_files(files)
     files["AndroidManifest.xml"] = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
                                     'package="io.github.unitycrown.theme"><uses-sdk android:minSdkVersion="21"/></manifest>')
