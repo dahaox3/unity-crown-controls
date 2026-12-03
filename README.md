@@ -63,6 +63,18 @@ CrownMenu.SetExtension("游戏工具", OpenMyTools, OpenQuickPanel);
 
 `OpenMyTools` 和 `OpenQuickPanel` 由游戏项目提供。使用两参数的 `SetExtension("游戏工具", OpenMyTools)` 可仅注册菜单入口。启用双击后，单击按 Android 的系统双击时限确认，拖动会取消本次点击。
 
+### 使用 Input System 的 uGUI
+
+可在 Unity Package Manager 使用下方 Git 地址试用适配器。
+
+```text
+https://github.com/dahaox3/unity-crown-controls.git#fix/input-system-relative-pointer-timing
+```
+
+项目装有 Input System 1.7.0 或更新版本时，可用 `CrownInputSystemPointer` 将王冠的相对指针接到 `InputSystemUIInputModule`。将 **Active Input Handling** 设为 **Both**，将 Input System 的 **Update Mode** 设为 **Process Events In Dynamic Update**，再把 **Unity Crown → Input System Pointer** 组件添加到场景的 EventSystem。自定义 UI 操作需要绑定虚拟鼠标可匹配的控件，例如 `<Mouse>/position` 和 `<Mouse>/leftButton`。
+
+适配器在 Input System 处理动态帧前送入虚拟鼠标状态，`TouchControls` 的鼠标边沿与 uGUI 的按下和释放可以在同一帧读取。切回 **直接触摸** 时，触摸继续走项目自己的输入模块。传统 `StandaloneInputModule` 项目可直接使用包内已有的相对指针支持。
+
 ## 源码和来源
 
 Unity 输入与 Android 菜单都附有源码，包内带编译好的 JAR 和 AAR。原生窗口以实际 Android Surface 缓冲区和游戏显示区域换算直接触点。相对指针同时接入 `TouchControls` 和传统 uGUI 的 `StandaloneInputModule`。切回直接触摸时恢复原有 uGUI 输入提供器。

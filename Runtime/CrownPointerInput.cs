@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.Scripting;
+
+[assembly: InternalsVisibleTo("UnityCrown.InputSystem")]
 
 namespace UnityCrown
 {
@@ -23,6 +26,28 @@ namespace UnityCrown
         CrownPointerInput pointerInput;
         StandaloneInputModule pointerModule;
         BaseInput originalInput;
+
+        internal static bool TrySampleRelativePointer(out Vector2 position, out Vector2 wheel, out int buttons)
+        {
+            position = wheel = Vector2.zero;
+            buttons = 0;
+            var controls = instance;
+            if (controls == null || !controls.relativeMode) return false;
+
+            controls.Sample();
+            if (controls.Mask) return false;
+
+            position = controls.pointer;
+            wheel = controls.scroll;
+            for (int button = 0; button < 5; ++button)
+            {
+                var key = KeyCode.Mouse0 + button;
+                if (controls.held.ContainsKey(key) || controls.pressed.Contains(key))
+                    buttons |= 1 << button;
+            }
+            return true;
+        }
+
         internal static void SetRelativeMode(bool enabled)
         {
             if(instance==null)Install();
