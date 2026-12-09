@@ -1,0 +1,25 @@
+{
+  "name": "UnityCrown.InputSystem",
+  "rootNamespace": "UnityCrown",
+  "references": [
+    "UnityCrown.Runtime",
+    "Unity.InputSystem"
+  ],
+  "defineConstraints": [
+    "ENABLE_INPUT_SYSTEM",
+    "ENABLE_LEGACY_INPUT_MANAGER",
+    "UNITY_CROWN_INPUT_SYSTEM"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "1.7.0",
+      "define": "UNITY_CROWN_INPUT_SYSTEM"
+    },
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "[1.7.0,1.9.0)",
+      "define": "UNITY_CROWN_INPUT_SYSTEM_SCROLL_PIXELS"
+    }
+  ]
+}

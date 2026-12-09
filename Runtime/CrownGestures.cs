@@ -45,7 +45,7 @@ namespace UnityCrown
         Vector2 pinchSize;
         bool usedHaptic;
         AndroidJavaObject hapticView;
-        bool Mask {get{return draft!=null || quarantine;}}
+        bool Mask {get{return draft!=null || quarantine || (ExternalModalIsOpen != null && ExternalModalIsOpen());}}
 
         void Key(KeyCode k,bool on)
         {

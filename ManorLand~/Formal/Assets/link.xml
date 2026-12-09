@@ -1,0 +1,7 @@
+<linker>
+  <assembly fullname="ManorLand.Game" preserve="all"/>
+  <assembly fullname="ManorLand.Legacy" preserve="all"/>
+  <assembly fullname="UnityCrown.Runtime" preserve="all"/>
+  <assembly fullname="spine-unity" preserve="all"/>
+  <assembly fullname="ManorLand.GameControls" preserve="all"/>
+</linker>

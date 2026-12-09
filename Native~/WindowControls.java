@@ -121,9 +121,10 @@ final class WindowControls extends View {
             }
         }
         Rect bounds=new Rect();
-        if(player!=null&&player.isShown()&&player.getWidth()>0&&player.getHeight()>0){
-            host.getLocationInWindow(origin);player.getLocationInWindow(offset);
-            int l=offset[0]-origin[0],t=offset[1]-origin[1];bounds.set(l,t,l+player.getWidth(),t+player.getHeight());
+        View display=surface!=null?surface:player;
+        if(display!=null&&display.isShown()&&display.getWidth()>0&&display.getHeight()>0){
+            host.getLocationInWindow(origin);display.getLocationInWindow(offset);
+            int l=offset[0]-origin[0],t=offset[1]-origin[1];bounds.set(l,t,l+display.getWidth(),t+display.getHeight());
         }
         Rect buffer=surface==null?null:surface.getHolder().getSurfaceFrame();
         boolean scaled=buffer!=null&&!buffer.isEmpty()&&(buffer.width()!=bounds.width()||buffer.height()!=bounds.height());
