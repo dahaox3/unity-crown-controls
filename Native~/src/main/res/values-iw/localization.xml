@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="keyboard_tab_main">ראשי</string>
+  <string name="keyboard_tab_nav">ניווט</string>
+  <string name="keyboard_tab_num">מספרים</string>
+  <string name="keyboard_hide">הסתר</string>
+  <string name="keyboard_opacity">אטימות</string>
+  <string name="direction_up_label">↑ למעלה</string>
+  <string name="direction_left_label">← שמאלה</string>
+  <string name="direction_right_label">ימינה →</string>
+  <string name="direction_down_label">↓ למטה</string>
+  <string name="direction_up">למעלה</string>
+  <string name="direction_left">שמאלה</string>
+  <string name="direction_right">ימינה</string>
+  <string name="direction_down">למטה</string>
+  <string name="editor_title">כותרת:</string>
+  <string name="crown_preview">תצוגה מקדימה</string>
+  <string name="crown_drag_hold">החזק לחוץ כדי להזיז פקדים</string>
+  <string name="crown_drag_direct">גרור פקדים ישירות</string>
+  <string name="crown_delete_prefix">"מחיקה: "</string>
+  <string name="crown_performance_default">רוחב פס: ##Bandwidth##    מארח/רשת/פענוח: ##Host Latency## / ##Net Latency## / ##Decode Time##    FPS: ##FPS##    אובדן: ##Drop Rate##    רינדור: ##Render Latency##    שעה: HH:MM:SS</string>
+  <string name="crown_combo_default">שילוב</string>
+</resources>

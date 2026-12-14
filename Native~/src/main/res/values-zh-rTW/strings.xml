@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="wheel_alignment_title">對齊方式</string>
+  <string name="wheel_alignment_center">分區中線朝上</string>
+  <string name="wheel_alignment_edge">分區邊線朝上</string>
+  <string name="wheel_trigger_size">觸發按鈕大小</string>
+  <string name="keyboard_picker_main">主鍵區</string>
+  <string name="keyboard_picker_nav">功能與導覽</string>
+  <string name="keyboard_picker_num">數字鍵盤</string>
+  <string name="keyboard_picker_main_description">主鍵盤按鍵</string>
+  <string name="keyboard_picker_nav_description">功能鍵和導覽鍵</string>
+  <string name="keyboard_picker_num_description">數字鍵盤</string>
+  <string name="crown_key_mouse_left_short">鼠左</string>
+  <string name="crown_key_mouse_middle_short">鼠中</string>
+  <string name="crown_key_mouse_right_short">鼠右</string>
+  <string name="crown_key_scroll_up_short">滾上</string>
+  <string name="crown_key_scroll_down_short">滾下</string>
+  <string name="crown_key_dpad_up_short">上</string>
+  <string name="crown_key_dpad_down_short">下</string>
+  <string name="crown_key_dpad_left_short">左</string>
+  <string name="crown_key_dpad_right_short">右</string>
+  <string name="crown_key_start_short">開始</string>
+  <string name="crown_key_guide_short">Guide</string>
+  <string name="crown_key_back_short">返回</string>
+  <string name="crown_key_guide_description">原生手把 Guide/Home 鍵</string>
+  <string name="game_menu_edit_mode">編輯按鍵佈局</string>
+  <string name="layout_page_device_text_1a70f">觸控開關</string>
+  <string name="crown_config_segment_layout">佈局</string>
+  <string name="crown_config_segment_touch">觸控</string>
+  <string name="crown_config_segment_feedback">振動</string>
+</resources>

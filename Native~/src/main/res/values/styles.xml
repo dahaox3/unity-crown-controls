@@ -1,0 +1,208 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <style name="AppBaseTheme" parent="android:Theme">
+
+
+        <item name="appAccent">@color/ui_shell_accent</item>
+        <item name="appAccentSoft">@color/ui_shell_accent_soft</item>
+        <item name="appAccentFocus">@color/ui_shell_accent_focus</item>
+    </style>
+  <style name="StreamBaseTheme" parent="AppBaseTheme">
+
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+  <style name="StreamTheme" parent="StreamBaseTheme">
+
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:buttonStyle">@style/AppButtonStyle</item>
+    </style>
+  <style name="AppButtonStyle" parent="android:Widget.Button">
+        <item name="android:background">@drawable/app_button_background</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+  <style name="CrownEditActionRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">46dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:background">@drawable/crown_config_action_button_bg</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingLeft">10dp</item>
+        <item name="android:paddingRight">10dp</item>
+    </style>
+  <style name="CrownEditActionLabel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/crown_text_primary</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+  <style name="CrownEditActionArrow">
+        <item name="android:layout_width">14dp</item>
+        <item name="android:layout_height">14dp</item>
+        <item name="android:src">@drawable/ic_arrow_right</item>
+        <item name="android:tint">@color/crown_text_secondary</item>
+    </style>
+  <style name="CrownSectionLabel">
+        <item name="android:textSize">9.5sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.13</item>
+        <item name="android:textColor">@color/crown_section_label</item>
+    </style>
+  <style name="VirtualKeyboardStyle">
+        <item name="android:background">@drawable/keyboard_refined_bg</item>
+        <item name="android:padding">4dp</item>
+        <item name="android:elevation">8dp</item>
+    </style>
+  <style name="KeyboardRailTab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_marginLeft">2dp</item>
+        <item name="android:layout_marginRight">2dp</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:layout_marginBottom">4dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingLeft">8dp</item>
+        <item name="android:paddingRight">8dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:background">@drawable/keyboard_picker_tab_selector</item>
+        <item name="android:textColor">@color/crown_text_secondary</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+  <style name="KeyboardKeyRefined">
+        <item name="android:background">@drawable/keyboard_key_refined_selector</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/crown_text_primary</item>
+        <item name="android:gravity">center</item>
+        <item name="android:layout_margin">2dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+  <style name="KeyboardKeyRefined.Normal">
+        <item name="android:layout_weight">1.0</item>
+    </style>
+  <style name="KeyboardKeyRefined.Modifier">
+        <item name="android:background">@drawable/keyboard_modifier_refined_selector</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+  <style name="KeyboardKeyRefined.Modifier.W15" parent="KeyboardKeyRefined.Modifier"> <item name="android:layout_weight">1.5</item> </style>
+  <style name="KeyboardKeyRefined.Modifier.W18" parent="KeyboardKeyRefined.Modifier"> <item name="android:layout_weight">1.8</item> </style>
+  <style name="KeyboardKeyRefined.Modifier.W20" parent="KeyboardKeyRefined.Modifier"> <item name="android:layout_weight">2.0</item> </style>
+  <style name="KeyboardKeyRefined.Modifier.W22" parent="KeyboardKeyRefined.Modifier"> <item name="android:layout_weight">2.2</item> </style>
+  <style name="KeyboardKeyRefined.Normal.W15" parent="KeyboardKeyRefined.Normal"> <item name="android:layout_weight">1.5</item> </style>
+  <style name="KeyboardKeyRefined.Normal.W61" parent="KeyboardKeyRefined.Normal"> <item name="android:layout_weight">6.1</item> </style>
+  <style name="KeyboardKeyStyle" parent="KeyboardKeyRefined.Normal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+    </style>
+  <style name="CrownSwitchRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:baselineAligned">false</item>
+    </style>
+  <style name="CrownSwitchRow.Descriptive">
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+  <style name="AppSwitchWidget">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:background">@null</item>
+    </style>
+  <style name="CrownSwitchRowControl" parent="AppSwitchWidget">
+        <item name="android:layout_marginStart">12dp</item>
+    </style>
+  <style name="AppDialogStyle" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/app_dialog_bg_cute</item>
+        <item name="android:windowMinWidthMajor">60%</item>
+        <item name="android:windowMinWidthMinor">80%</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowAnimationStyle">@style/AppDialogAnimation</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+
+        <item name="android:textColorPrimary">@color/app_dialog_title_color</item>
+        <item name="android:textColorSecondary">@color/app_dialog_subtitle_color</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
+        <item name="colorAccent">?attr/appAccent</item>
+        <item name="android:colorControlActivated">?attr/appAccent</item>
+        <item name="colorControlActivated">?attr/appAccent</item>
+        <item name="android:colorControlNormal">@color/app_dialog_text_secondary</item>
+        <item name="colorControlNormal">@color/app_dialog_text_secondary</item>
+        <item name="android:colorControlHighlight">?attr/appAccentSoft</item>
+        <item name="colorControlHighlight">?attr/appAccentSoft</item>
+        <item name="android:listDivider">@color/app_dialog_outline</item>
+
+        <item name="android:windowTitleStyle">@style/AppDialogTitleStyle</item>
+        <item name="android:buttonStyle">@style/AppDialogButtonStyle</item>
+        <item name="buttonStyle">@style/AppDialogButtonStyle</item>
+        <item name="buttonBarPositiveButtonStyle">@style/AppDialogButtonStyle</item>
+        <item name="buttonBarNegativeButtonStyle">@style/AppDialogButtonStyle</item>
+        <item name="buttonBarNeutralButtonStyle">@style/AppDialogButtonStyle</item>
+
+        <item name="appAccent">@color/ui_shell_accent</item>
+        <item name="appAccentSoft">@color/ui_shell_accent_soft</item>
+        <item name="appAccentFocus">@color/ui_shell_accent_focus</item>
+    </style>
+  <style name="AppDialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/app_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/app_dialog_exit</item>
+    </style>
+  <style name="AppDialogTitleStyle" parent="@style/RtlOverlay.DialogWindowTitle.AppCompat">
+        <item name="android:textColor">@color/app_dialog_title_color</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+  <style name="AppDialogButtonStyle" parent="android:Widget.Button">
+        <item name="android:background">@drawable/game_menu_button_bg</item>
+        <item name="android:textColor">@color/app_dialog_title_color</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:stateListAnimator">@animator/expressive_item_state</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

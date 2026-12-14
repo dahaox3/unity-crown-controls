@@ -1,0 +1,12 @@
+/.idea/
+/.vscode/
+*.jks
+*.keystore
+*.iml
+*.user
+*.log
+*.apk
+*.apks
+*.aab
+*.pfx
+local.properties

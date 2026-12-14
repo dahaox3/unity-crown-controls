@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">Activer ou désactiver le tactile</string>
+  <string name="crown_config_segment_layout">Disposition</string>
+  <string name="crown_config_segment_touch">Tactile</string>
+  <string name="crown_config_segment_feedback">Vibration</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="keyboard_tab_main">메인</string>
+  <string name="keyboard_tab_nav">내비</string>
+  <string name="keyboard_tab_num">숫자</string>
+  <string name="keyboard_hide">숨기기</string>
+  <string name="keyboard_opacity">불투명도</string>
+  <string name="direction_up_label">↑ 위</string>
+  <string name="direction_left_label">← 왼쪽</string>
+  <string name="direction_right_label">오른쪽 →</string>
+  <string name="direction_down_label">↓ 아래</string>
+  <string name="direction_up">위</string>
+  <string name="direction_left">왼쪽</string>
+  <string name="direction_right">오른쪽</string>
+  <string name="direction_down">아래</string>
+  <string name="editor_title">제목:</string>
+  <string name="crown_preview">미리보기</string>
+  <string name="crown_drag_hold">길게 눌러 컨트롤 이동</string>
+  <string name="crown_drag_direct">컨트롤을 직접 드래그</string>
+  <string name="crown_delete_prefix">"삭제: "</string>
+  <string name="crown_performance_default">대역폭: ##Bandwidth##    호스트/네트워크/디코딩: ##Host Latency## / ##Net Latency## / ##Decode Time##    FPS: ##FPS##    손실: ##Drop Rate##    렌더링: ##Render Latency##    시간: HH:MM:SS</string>
+  <string name="crown_combo_default">콤보</string>
+</resources>

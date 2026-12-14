@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <attr name="appAccent10" format="color"/>
+  <attr name="appAccent20" format="color"/>
+  <attr name="appAccent27" format="color"/>
+  <attr name="appAccent40" format="color"/>
+  <attr name="appAccent50" format="color"/>
+  <attr name="appAccent80" format="color"/>
+  <style name="AppAccentBrand" parent="">
+        <item name="appAccent">@color/ui_shell_accent</item>
+        <item name="appAccentSoft">@color/ui_shell_accent_soft</item>
+        <item name="appAccentFocus">@color/ui_shell_accent_focus</item>
+        <item name="appAccent10">@color/you_accent_10</item>
+        <item name="appAccent20">@color/you_accent_20</item>
+        <item name="appAccent27">@color/you_accent_27</item>
+        <item name="appAccent40">@color/you_accent_40</item>
+        <item name="appAccent50">@color/you_accent_50</item>
+        <item name="appAccent80">@color/you_accent_80</item>
+    </style>
+  <color name="you_accent_10">#1AFF6B9D</color>
+  <color name="you_accent_20">#33FF6B9D</color>
+  <color name="you_accent_27">#45FF6B9D</color>
+  <color name="you_accent_40">#66FF6B9D</color>
+  <color name="you_accent_50">#80FF6B9D</color>
+  <color name="you_accent_80">#CCFF6B9D</color>
+</resources>

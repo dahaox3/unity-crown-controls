@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="keyboard_tab_main">Principal</string>
+  <string name="keyboard_tab_nav">Naveg.</string>
+  <string name="keyboard_tab_num">Núm.</string>
+  <string name="keyboard_hide">Ocultar</string>
+  <string name="keyboard_opacity">Opacidade</string>
+  <string name="direction_up_label">↑ CIMA</string>
+  <string name="direction_left_label">← ESQ.</string>
+  <string name="direction_right_label">DIR. →</string>
+  <string name="direction_down_label">↓ BAIXO</string>
+  <string name="direction_up">CIMA</string>
+  <string name="direction_left">ESQ.</string>
+  <string name="direction_right">DIR.</string>
+  <string name="direction_down">BAIXO</string>
+  <string name="editor_title">Título:</string>
+  <string name="crown_preview">Prévia</string>
+  <string name="crown_drag_hold">Segure para mover os controles</string>
+  <string name="crown_drag_direct">Arraste os controles diretamente</string>
+  <string name="crown_delete_prefix">"Excluir: "</string>
+  <string name="crown_performance_default">Largura de banda: ##Bandwidth##    Host/Rede/Decodif.: ##Host Latency## / ##Net Latency## / ##Decode Time##    FPS: ##FPS##    Perda: ##Drop Rate##    Render: ##Render Latency##    Hora: HH:MM:SS</string>
+  <string name="crown_combo_default">Combo</string>
+</resources>

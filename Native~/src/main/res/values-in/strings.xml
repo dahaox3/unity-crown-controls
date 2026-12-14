@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">Sakelar sentuhan</string>
+  <string name="crown_config_segment_layout">Tata letak</string>
+  <string name="crown_config_segment_touch">Sentuh</string>
+  <string name="crown_config_segment_feedback">Getaran</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="game_menu_cancel">Cancelar</string>
+  <string name="game_menu_ok">OK</string>
+  <string name="game_menu_crown_function">Função Crown</string>
+  <string name="game_menu_toggle_elements_visibility">Mostrar/Ocultar teclas virtuais</string>
+  <string name="toast_elements_visible">Botão virtual exibido</string>
+  <string name="toast_elements_hidden">Botão virtual oculto</string>
+  <string name="toast_back_key_menu_switch_1">A configuração da função crown foi encerrada</string>
+  <string name="toast_back_key_menu_switch_2">Entrou na configuração da função crown</string>
+  <string name="game_menu_edit_mode">Editar disposição dos botões</string>
+  <string name="dialog_button_cancel">CANCELAR</string>
+  <string name="layout_page_device_text_1a70f">Alternar toque</string>
+  <string name="crown_config_segment_layout">Esquema</string>
+  <string name="crown_config_segment_touch">Toque</string>
+  <string name="crown_config_segment_feedback">Vibração</string>
+</resources>

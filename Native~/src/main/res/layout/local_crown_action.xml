@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="58dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginBottom="8dp" android:background="@drawable/crown_config_action_button_bg" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp">
+
+                <androidx.appcompat.widget.AppCompatImageView android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="10dp" android:background="@drawable/crown_config_input_bg" android:padding="6dp" app:tint="@color/crown_text_primary" android:tag="local.icon"/>
+
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/crown_text_primary" android:textSize="13sp" android:tag="local.title"/>
+
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/crown_text_secondary" android:textSize="10sp" android:tag="local.status" android:visibility="gone"/>
+                </LinearLayout>
+
+                <androidx.appcompat.widget.AppCompatImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/phc_caret_right" app:tint="@color/crown_text_secondary"/>
+            </LinearLayout>

@@ -7,7 +7,6 @@
   ],
   "defineConstraints": [
     "ENABLE_INPUT_SYSTEM",
-    "ENABLE_LEGACY_INPUT_MANAGER",
     "UNITY_CROWN_INPUT_SYSTEM"
   ],
   "versionDefines": [

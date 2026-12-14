@@ -141,7 +141,7 @@ namespace UnityCrown
             var ids=new HashSet<string>();
             foreach(var e in elements)
             {
-                if (e==null || !TouchControls.ValidAppearance(e) || string.IsNullOrEmpty(e.id) || e.id.Length>64 || !ids.Add(e.id) ||
+                if (e==null || !LegacyProfiles.ValidAppearance(e) || string.IsNullOrEmpty(e.id) || e.id.Length>64 || !ids.Add(e.id) ||
                     e.id.IndexOfAny(new[]{',',':'})>=0 || Array.IndexOf(CrownElement.Types,e.type)<0 ||
                     e.label==null || e.label.Length>16 || e.size<30 || e.size>300 ||
                     float.IsNaN(e.x) || float.IsNaN(e.y) || e.x < -1 || e.y < -1 || e.x>1 || e.y>1 ||

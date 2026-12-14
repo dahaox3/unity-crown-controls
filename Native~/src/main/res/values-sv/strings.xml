@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">Växla pekinmatning</string>
+  <string name="crown_config_segment_layout">Layout</string>
+  <string name="crown_config_segment_touch">Pekskärm</string>
+  <string name="crown_config_segment_feedback">Vibration</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">تغییر وضعیت لمس</string>
+  <string name="crown_config_segment_layout">چیدمان</string>
+  <string name="crown_config_segment_touch">لمس</string>
+  <string name="crown_config_segment_feedback">لرزش</string>
+</resources>

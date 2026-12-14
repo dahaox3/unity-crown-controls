@@ -1,95 +1,59 @@
 # Unity Crown Controls
 
-在 Android 上为 Unity 游戏添加可拖动的王冠菜单、虚拟摇杆、自定义按键与一键组合。游戏在本机运行。移动、按键和鼠标状态交给 Unity 脚本读取，无需连接串流主机。
+在本地 Android 游戏里使用 Moonlight V+ 的王冠菜单、布局编辑器和虚拟按键。页面、键盘、控件绘制、配置数据库都运行在 Unity 的 Android Activity 内。通过系统返回键或侧滑返回打开菜单，无需悬浮窗权限。包里没有串流客户端、录屏服务或游戏资源。
 
-## 安装
+## 安装和试用
 
-在 Unity Package Manager 选择 **Add package from git URL**。使用含图示换键、触摸板和王冠双击入口的版本时，粘贴以下地址。
+1. 在 Unity Package Manager 选择 **Add package from git URL**，填入 `https://github.com/dahaox3/unity-crown-controls.git#main`。正式项目可把 `main` 换成已验收提交的完整哈希。
+2. Android 使用 **Activity** 入口，最低 API 26。示例使用 Input Manager 和 uGUI。请先移除同一项目里单独导入的旧版王冠 JAR、AAR 和脚本，避免类与资源重名。
+3. 从包的 Samples 导入 **Input Demo**，打开 `InputDemo.unity`，构建到 Android。轻点右键，松手后立即在中央拖动。示例会报告按下、抬起和拖动事件。用系统返回打开王冠，再按返回逐层退出。
+4. 进入编辑模式可添加、重绑、复制和删除控件。长按拖动和直接拖动沿用原编辑器的操作。需要持续按住时选择开关键，开启后按下色会保留到再次点击或输入被重置。暂时隐藏不删除布局。
 
-```text
-https://github.com/dahaox3/unity-crown-controls.git#unity-v0.2.4-rc.1
-```
+包已带 `Runtime/Plugins/Android/MoonlightCrown.aar`。导出脚本在 Unity 的 Gradle 工程里补齐 AndroidX、Kotlin 运行库和 Gson 依赖。首次构建需要能访问 Google Maven、Maven Central 或对应的本地缓存。游戏运行期间王冠只在进程内传递输入。
 
-`unity-v0.2.4-rc.1` 固定到本次验收的提交。需要原稳定版时可固定到 `unity-v0.2.3`。
+## 接入一个游戏
 
-包的最低 Unity 版本为 2022.3，使用 uGUI 与传统 Input Manager。v0.2.3 增加了 Unity 6000.0.77f1 的 Android Activity 视图定位，用于横屏留边时的王冠和虚拟按键。把 **Active Input Handling** 设为 **Input Manager (Old)** 或 **Both**。在包详情的 **Samples** 里导入 **Input Demo**，打开示例场景并构建到 Android 即可试用。
-
-## 玩家操作
-
-- 点王冠打开 **编辑按键布局**。新增普通按键后，在属性页打开 **更改绑定 → 鼠标**，直接点鼠标图上的左右键、滚轮或侧键，再点 **应用**。所选部位会高亮。键盘分为主键区、导航区、数字区，也可以切到手柄或搜索。组合键按点选顺序编号，长列表可横滑。
-- 在 **触控输入 → 指针模式** 选择 **触摸板指针**。滑动移动光标，抬手换位置能接着移动。轻点左击、双指轻点右击、双指滑动滚动，长按约 650 毫秒后滑动可拖放。空白黑边也能用作触摸板，黑边上的虚拟键优先接收按压。选择 **直接触摸** 可恢复点按指尖落点。
-- 触摸板页可调指针速度和滚动速度，也可选择 **仅移动指针**。打开 **双击按住拖动** 后可以调整双击间隔，默认为 125 毫秒。这些设置在下次启动时恢复。
-- 控件库还提供开关、可移动按钮、十字键、数字和模拟摇杆、隐形摇杆、组合键、轮盘与分组按钮。组合键按顺序按下，抬起时逆序释放。分组可以控制一批按键的显隐。
-- 在编辑画布上，开启 **长按移动按键** 后，按住控件再拖到目标位置。关闭后可以直接拖动。双指可缩放，也可以在属性页调整位置、尺寸、图层和颜色。完成后点 **保存布局**。
-- 横屏游戏的 Unity 画面居中留边时，王冠和虚拟按键都可以放进两侧黑边。旧布局按原游戏画面定位，拖动过的按键会记住新的全屏位置。
-- 在 **切换配置** 里新建、复制、命名和管理布局。支持用本地文件或剪贴板交换 Unity 王冠配置。旧版的单手、双手档案会迁移。Moonlight V+ 的社区配置使用另一套文件格式。
-
-## 接入游戏
-
-把脚本原来读取的键盘、轴和鼠标调用接到 `UnityCrown.TouchControls`。例如在原本处理移动的地方使用：
+在首次场景加载前给出预设。各参数依次为存储标识、常用键、水平轴、垂直轴和两组组合键。保持原有标识和按键顺序，方便从旧版迁移。
 
 ```csharp
 using UnityCrown;
 using UnityEngine;
 
-// 在 Update 中，或在自己的输入适配器里读取。
-float x = TouchControls.GetAxis("Horizontal");
-float y = TouchControls.GetAxis("Vertical");
-bool pressed = TouchControls.GetKeyDown(KeyCode.Space);
-bool held = TouchControls.GetKey(KeyCode.LeftShift);
-bool released = TouchControls.GetKeyUp(KeyCode.Space);
+static class Controls
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Setup()
+    {
+        TouchControls.Configure("my-game",
+            new[] { KeyCode.Space, KeyCode.LeftShift, KeyCode.Mouse1 },
+            true, true, new[] { KeyCode.W, KeyCode.D },
+            new[] { KeyCode.LeftShift, KeyCode.W });
+        TouchControls.Install();
+    }
+}
 ```
 
-可在启动时先选定游戏要用的按键和方向，再安装控制器。例如一个使用 WASD 和冲刺的游戏可以这样初始化：
+默认情况下，首场景加载完毕会挂载王冠。若希望初始收起控件，可在 `Configure` 的最后追加 `false, false`。第一个布尔值指定首次显示，第二个指定摇杆是否使用方向键绑定。用户保存过的配置优先。旧版 Unity 布局只在本地数据库为空时导入，原有 PlayerPrefs 保留。旧版专用自定义轴可能需要重新绑定。
 
-```csharp
-TouchControls.Configure(
-    "my-game-controls-v1",
-    new[] { KeyCode.Space, KeyCode.LeftShift, KeyCode.Q, KeyCode.E, KeyCode.Escape },
-    true, true,
-    new[] { KeyCode.LeftShift, KeyCode.W },
-    new[] { KeyCode.LeftShift, KeyCode.D });
-TouchControls.Install();
-CrownMenu.Install();
-```
+| 读取目标 | 接口 |
+| --- | --- |
+| 按键与组合键 | `TouchControls.GetKey`、`GetKeyDown`、`GetKeyUp` |
+| 指针和滚轮 | `mousePosition`、`mouseScrollDelta`、`GetMouseButton`、`GetMouseButtonDown`、`GetMouseButtonUp` |
+| 方向和模拟输入 | `GetAxis`、`GetAxisRaw`、`leftStick`、`rightStick`、`triggers`、`controllerButtons` |
+| 虚拟设备状态 | `virtualMouseButtons`、`TryGetPointer`、`inputString` |
 
-配置标识用来隔离不同游戏的本地偏好。`Configure` 中的方向、按键和组合只决定初始布局。玩家进入编辑器后可以放置其他控件和键位。实际响应取决于游戏脚本读取的输入。例如可以给横版游戏加 W 键，只有游戏处理 W 时才会产生对应动作。
+使用 Input Manager 时把需要虚拟按键参与的脚本读取点接到上表的接口。已有物理键盘和鼠标仍由 Unity 读取。默认直接触摸优先经 Unity Player 的本地接口进入触摸系统，该接口不可用时使用单指指针路径。触控板使用相对位移。按住虚拟右键后，中央拖动仅移动指针，避免附带左击。
 
-用 `SetExtension` 接入游戏自己的工具面板。第二个参数绑定王冠主菜单中的入口，第三个参数绑定浮动王冠的双击操作。
+对于使用 `StandaloneInputModule` 的 uGUI，虚拟指针接管期间会临时替换输入来源并在恢复直触时归还。使用 Input System 1.7+ 的项目可在需要的场景添加 `CrownInputSystemPointer`，它在动态更新前向 Input System 发送虚拟鼠标事件。避免在同一个项目内另设一条重复发送鼠标事件的桥。仅启用新输入系统时，脚本接口返回虚拟状态，实体设备由项目自己的 Input System 处理。键盘和手柄动作需由项目按自己的绑定读取。
 
-```csharp
-CrownMenu.SetExtension("游戏工具", OpenMyTools, OpenQuickPanel);
-```
+## 扩展菜单
 
-`OpenMyTools` 和 `OpenQuickPanel` 由游戏项目提供。使用两参数的 `SetExtension("游戏工具", OpenMyTools)` 可仅注册菜单入口。启用双击后，单击按 Android 的系统双击时限确认，拖动会取消本次点击。
+调用 `CrownMenu.SetExtension("工具", OpenTools)` 注册唯一的扩展入口。回调由 Unity 主线程执行。调用 `CrownMenu.SetExtension("", null)` 可移除入口。由游戏自行管理设置和存档。沿用原生页面时，在 Android 主线程调用 `CrownBridge.host(activity)`，用 `Game.presentExtension(page)` 打开 `SuperPageLayout`，返回行为交给原页面栈。
 
-### 使用 Input System 的 uGUI
+## 源码与验证
 
-可在 Unity Package Manager 使用下方 Git 地址试用适配器。
+- [Native~](Native~) 包含原生库源码、资源及 Gradle 工程。源自 [Moonlight V+ 的固定提交](https://github.com/qiin2333/moonlight-vplus/tree/59b946e59a13eb87ed062c4422a834766b2b7872)。主菜单保留配置、编辑与本地选项，隐藏断开串流和本地无对应设备的命令。原版依赖屏幕取色的场景使用主题色。
+- [Runtime](Runtime) 负责事件排序、Unity 输入适配和旧布局迁移。[Editor](Editor) 仅在 Android 导出时配置本地库依赖。
+- [构建与验收](Documentation~/build.md) 说明如何编译 Android 库和重跑输入测试。使用前请查阅 [来源与许可](NOTICE.md) 和 [GPL v3](LICENSE.txt)。
 
-```text
-https://github.com/dahaox3/unity-crown-controls.git#fix/input-system-relative-pointer-timing
-```
-
-项目装有 Input System 1.7.0 或更新版本时，可用 `CrownInputSystemPointer` 将王冠的相对指针接到 `InputSystemUIInputModule`。将 **Active Input Handling** 设为 **Both**，将 Input System 的 **Update Mode** 设为 **Process Events In Dynamic Update**，再把 **Unity Crown → Input System Pointer** 组件添加到场景的 EventSystem。自定义 UI 操作需要绑定虚拟鼠标可匹配的控件，例如 `<Mouse>/position` 和 `<Mouse>/leftButton`。
-
-适配器在 Input System 处理动态帧前送入虚拟鼠标状态，`TouchControls` 的鼠标边沿与 uGUI 的按下和释放可以在同一帧读取。切回 **直接触摸** 时，触摸继续走项目自己的输入模块。传统 `StandaloneInputModule` 项目可直接使用包内已有的相对指针支持。
-
-## 源码和来源
-
-Unity 输入与 Android 菜单都附有源码，包内带编译好的 JAR 和 AAR。原生窗口以实际 Android Surface 缓冲区和游戏显示区域换算直接触点。相对指针同时接入 `TouchControls` 和传统 uGUI 的 `StandaloneInputModule`。切回直接触摸时恢复原有 uGUI 输入提供器。
-
-在包含上游 `master` 历史的仓库中，使用 Python 3.9 或更高版本重建主题，再用 PowerShell 和 Unity Android 工具链编译 JAR。下例中的三个变量分别指向本机的 Android 平台 JAR、Unity Android Player 的 `Variations/il2cpp/Release/Classes/classes.jar` 以及 JDK 目录。
-
-```powershell
-python -B Native~/build_theme.py
-& ./Native~/Build.ps1 -AndroidJar $androidJar -UnityClasses $unityClasses -Jdk $jdk
-```
-
-**Input Demo** 是纯色示例。它显示游戏读取的指针坐标、滚动量和鼠标键状态，并将标准 uGUI 收到的点击、拖动与滚动写入日志。可用以下操作回归。
-
-1. 把一个普通按键改成鼠标图上的 X1，保存后按住它，检查示例中的 X1 状态。也可在 **发送组合键** 中跨主键区、导航区、小键盘、手柄和鼠标选择五个键，横滑核对编号。
-2. 切到 **触摸板指针**，先滑动，再把手指换到别处轻点，核对点击落在刚停下的光标处。测双指轻点、滚动和长按拖动时，观察对应的 uGUI 日志。再按住一个虚拟键，同时用另一指操作指针。
-3. 使用横屏留边的宿主时，可把王冠和虚拟键移进黑边。对比直接模式下的中央落点，以及触摸板模式下从空黑边起手的位移。隐藏或改绑后冷启动，再检查布局和指针模式。
-
-本仓库是 Moonlight V+ 的 fork。`master` 保留上游，`unity-crown` 为独立 Unity 包。编辑页复用上游 XML 布局、图标、卡片和日夜主题，控件运行与持久化接入本地 Unity。仓库中执行 `python Native~/build_theme.py` 可从固定的上游提交重建资源 AAR。组件来源与许可证见 [NOTICE](NOTICE.md) 和 [LICENSE](LICENSE.txt)。
+0.3.0 的旧 Unity 菜单、悬浮球和自定义双击入口已移除。升级项目若曾调用三参数的悬浮菜单扩展，请改用上面的两参数接口。原有分支与标签仍可用于旧工程。

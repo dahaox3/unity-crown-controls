@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">Dokunmayı değiştir</string>
+  <string name="crown_config_segment_layout">Düzen</string>
+  <string name="crown_config_segment_touch">Dokunma</string>
+  <string name="crown_config_segment_feedback">Titreşim</string>
+</resources>

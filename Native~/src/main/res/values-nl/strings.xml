@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">Aanraakbediening schakelen</string>
+  <string name="crown_config_segment_layout">Indeling</string>
+  <string name="crown_config_segment_touch">Aanraking</string>
+  <string name="crown_config_segment_feedback">Trilling</string>
+</resources>

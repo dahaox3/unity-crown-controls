@@ -1,8 +1,8 @@
 {
   "name": "com.dahaox3.unity-crown-controls",
-  "version": "0.2.4-rc.1",
+  "version": "0.3.0",
   "displayName": "Unity Crown Controls",
-  "description": "Configurable touch controls and an in-game Android menu for Unity.",
+  "description": "Moonlight V+ Crown menus, layout editor, touch controls and gestures for offline Android Unity players.",
   "unity": "2022.3",
   "dependencies": {
     "com.unity.modules.androidjni": "1.0.0",
@@ -16,5 +16,10 @@
       "description": "Inspect keyboard, mouse and trackpad input, including buttons, pointer coordinates, scrolling and standard uGUI drag events.",
       "path": "Samples~/InputDemo"
     }
-  ]
+  ],
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dahaox3/unity-crown-controls.git"
+  }
 }

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">Slå berøring av/på</string>
+  <string name="crown_config_segment_layout">Oppsett</string>
+  <string name="crown_config_segment_touch">Berøring</string>
+  <string name="crown_config_segment_feedback">Vibrering</string>
+</resources>

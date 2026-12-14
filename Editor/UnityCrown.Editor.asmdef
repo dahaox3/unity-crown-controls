@@ -1,0 +1,8 @@
+{
+  "name": "UnityCrown.Editor",
+  "rootNamespace": "UnityCrown.Editor",
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

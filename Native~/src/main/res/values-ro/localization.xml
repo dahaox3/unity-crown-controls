@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="keyboard_tab_main">Principal</string>
+  <string name="keyboard_tab_nav">Navig.</string>
+  <string name="keyboard_tab_num">Num.</string>
+  <string name="keyboard_hide">Ascunde</string>
+  <string name="keyboard_opacity">Opacitate</string>
+  <string name="direction_up_label">↑ SUS</string>
+  <string name="direction_left_label">← STÂNGA</string>
+  <string name="direction_right_label">DREAPTA →</string>
+  <string name="direction_down_label">↓ JOS</string>
+  <string name="direction_up">SUS</string>
+  <string name="direction_left">STÂNGA</string>
+  <string name="direction_right">DREAPTA</string>
+  <string name="direction_down">JOS</string>
+  <string name="editor_title">Titlu:</string>
+  <string name="crown_preview">Previzualizare</string>
+  <string name="crown_drag_hold">Țineți apăsat pentru a muta comenzile</string>
+  <string name="crown_drag_direct">Trageți comenzile direct</string>
+  <string name="crown_delete_prefix">"Șterge: "</string>
+  <string name="crown_performance_default">Lățime de bandă: ##Bandwidth##    Gazdă/Rețea/Decodificare: ##Host Latency## / ##Net Latency## / ##Decode Time##    FPS: ##FPS##    Pierderi: ##Drop Rate##    Randare: ##Render Latency##    Oră: HH:MM:SS</string>
+  <string name="crown_combo_default">Combinație</string>
+</resources>

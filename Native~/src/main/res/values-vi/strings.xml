@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="layout_page_device_text_1a70f">Bật/tắt cảm ứng</string>
+  <string name="crown_config_segment_layout">Bố cục</string>
+  <string name="crown_config_segment_touch">Cảm ứng</string>
+  <string name="crown_config_segment_feedback">Rung</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <style name="LocalCrownTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:buttonStyle">@style/AppButtonStyle</item>
+        <item name="colorAccent">@color/ui_shell_accent</item>
+        <item name="colorControlActivated">@color/ui_shell_accent</item>
+        <item name="android:colorAccent">@color/ui_shell_accent</item>
+    </style>
+</resources>

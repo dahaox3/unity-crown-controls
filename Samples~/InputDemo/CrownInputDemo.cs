@@ -19,7 +19,7 @@ namespace UnityCrown.Samples
 
         private void Awake()
         {
-            TouchControls.Configure("unity-crown-input-demo", new[] { KeyCode.Space, KeyCode.LeftShift },
+            TouchControls.Configure("unity-crown-input-demo", new[] { KeyCode.Space, KeyCode.LeftShift, KeyCode.Mouse1 },
                 true, true, new[] { KeyCode.W, KeyCode.D }, new[] { KeyCode.LeftShift, KeyCode.W });
             TouchControls.Install();
             var camera = gameObject.AddComponent<Camera>();

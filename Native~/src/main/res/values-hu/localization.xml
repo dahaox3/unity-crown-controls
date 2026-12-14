@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="keyboard_tab_main">Fő</string>
+  <string name="keyboard_tab_nav">Navig.</string>
+  <string name="keyboard_tab_num">Szám</string>
+  <string name="keyboard_hide">Elrejtés</string>
+  <string name="keyboard_opacity">Átlátszatlanság</string>
+  <string name="direction_up_label">↑ FEL</string>
+  <string name="direction_left_label">← BAL</string>
+  <string name="direction_right_label">JOBB →</string>
+  <string name="direction_down_label">↓ LE</string>
+  <string name="direction_up">FEL</string>
+  <string name="direction_left">BAL</string>
+  <string name="direction_right">JOBB</string>
+  <string name="direction_down">LE</string>
+  <string name="editor_title">Cím:</string>
+  <string name="crown_preview">Előnézet</string>
+  <string name="crown_drag_hold">Tartsd lenyomva a vezérlők mozgatásához</string>
+  <string name="crown_drag_direct">Húzd közvetlenül a vezérlőket</string>
+  <string name="crown_delete_prefix">"Törlés: "</string>
+  <string name="crown_performance_default">Sávszélesség: ##Bandwidth##    Gazda/Háló/Dekódolás: ##Host Latency## / ##Net Latency## / ##Decode Time##    FPS: ##FPS##    Veszteség: ##Drop Rate##    Renderelés: ##Render Latency##    Idő: HH:MM:SS</string>
+  <string name="crown_combo_default">Kombináció</string>
+</resources>
