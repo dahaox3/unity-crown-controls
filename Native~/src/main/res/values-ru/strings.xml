@@ -231,4 +231,6 @@
   <string name="crown_config_segment_layout">Раскладка</string>
   <string name="crown_config_segment_touch">Касание</string>
   <string name="crown_config_segment_feedback">Вибрация</string>
+  <string name="crown_profile_created">Профиль «%1$s» создан. Его можно выбрать в списке.</string>
+  <string name="config_save_failed">Не удалось сохранить настройки</string>
 </resources>

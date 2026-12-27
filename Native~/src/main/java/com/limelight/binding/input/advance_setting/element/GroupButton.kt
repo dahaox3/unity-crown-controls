@@ -1,4 +1,4 @@
-// Derived from Moonlight V+ 59b946e. Modified for local input, 2026-12-13.
+// Derived from Moonlight V+ ea5c87e. Modified for local input, 2026-12-27.
 //组按键
 package com.limelight.binding.input.advance_setting.element
 
@@ -7,8 +7,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Color
 import android.graphics.RectF
-import android.util.DisplayMetrics
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -22,7 +22,6 @@ import com.limelight.utils.AppSwitchStyle
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.limelight.Game
 import com.limelight.R
 import com.limelight.binding.input.advance_setting.superpage.ElementEditText
 import com.limelight.binding.input.advance_setting.superpage.NumberSeekbar
@@ -48,10 +47,6 @@ class GroupButton(attributesMap: Map<String, Any>,
         private val CHILD_VISIBLE = View.VISIBLE
         private val CHILD_INVISIBLE = View.INVISIBLE
 
-        // 在编辑模式下，如果元素被按住超过系统定义的长按时间，就允许拖动，
-        // 以避免用户想打开按键设置而不是移动按键
-        private const val DRAG_EDIT_LONG_PRESS_TIMEOUT = 250L
-
         @JvmStatic
         fun getInitialInfo(): ContentValues {
             val contentValues = ContentValues()
@@ -64,14 +59,10 @@ class GroupButton(attributesMap: Map<String, Any>,
             contentValues.put(COLUMN_INT_ELEMENT_LAYER, 50)
             contentValues.put(COLUMN_INT_ELEMENT_CENTRAL_X, 100)
             contentValues.put(COLUMN_INT_ELEMENT_CENTRAL_Y, 100)
-            contentValues.put(COLUMN_INT_ELEMENT_RADIUS, 0)
-            contentValues.put(COLUMN_INT_ELEMENT_THICK, 5)
-            contentValues.put(COLUMN_INT_ELEMENT_NORMAL_COLOR, 0xF0888888.toInt())
-            contentValues.put(COLUMN_INT_ELEMENT_PRESSED_COLOR, 0xF00000FF.toInt())
-            contentValues.put(COLUMN_INT_ELEMENT_BACKGROUND_COLOR, 0x00FFFFFF)
-            contentValues.put(COLUMN_INT_ELEMENT_NORMAL_TEXT_COLOR, 0xFFFFFFFF.toInt())
-            contentValues.put(COLUMN_INT_ELEMENT_PRESSED_TEXT_COLOR, 0xFFCCCCCC.toInt())
-            contentValues.put(COLUMN_INT_ELEMENT_TEXT_SIZE_PERCENT, 25)
+            contentValues.put(COLUMN_INT_ELEMENT_RADIUS, 24)
+            contentValues.put(COLUMN_INT_ELEMENT_THICK, 3)
+            CrownMaterialTheme.FROSTED_GLASS.applyColorsToContentValues(contentValues)
+            contentValues.put(COLUMN_INT_ELEMENT_TEXT_SIZE_PERCENT, 26)
             contentValues.put(COLUMN_INT_ELEMENT_FLAG1, 0) // hidden flag
 
             val extraAttrs = JsonObject()
@@ -126,9 +117,9 @@ class GroupButton(attributesMap: Map<String, Any>,
     private var lastY = 0f
     private var childPositionAttributeFollow = true
     private var childOtherAttributeFollow = false
-    private val initialCentralXMax: Int
+    private var initialCentralXMax: Int
     private val initialCentralXMin: Int
-    private val initialCentralYMax: Int
+    private var initialCentralYMax: Int
     private val initialCentralYMin: Int
 
     private var groupButtonPage: SuperPageLayout? = null
@@ -146,30 +137,19 @@ class GroupButton(attributesMap: Map<String, Any>,
     private val paintBorder = Paint()
     private val paintBackground = Paint()
     private val paintText = Paint()
-    private val paintEdit = Paint()
+    private val paintEdit = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private var hidden = false
     private var movableInNormalMode = false
     private var userHasManuallySet = false
     private var isPermanentlyIndependent = false
 
-    private var longPressDetected = false
-    private val longPressRunnable: Runnable = object : Runnable {
-        override fun run() {
-            longPressDetected = true
-            // 可以添加视觉反馈，比如改变边框颜色
-            editColor = 0xff00f91a.toInt() // 绿色表示可以拖动
-            invalidate()
-        }
-    }
-
     init {
         this.pageDeviceController = pageDeviceController
         this.groupButton = this
         this.superPagesController = superPagesController
 
-        val displayMetrics = DisplayMetrics()
-        (context as Game).windowManager.defaultDisplay.getRealMetrics(displayMetrics)
+        val displayMetrics = controlDisplayMetrics()
         initialCentralXMax = displayMetrics.widthPixels
         initialCentralXMin = 0
         initialCentralYMax = displayMetrics.heightPixels
@@ -184,8 +164,8 @@ class GroupButton(attributesMap: Map<String, Any>,
         heightMin = 50
 
         paintEdit.style = Paint.Style.STROKE
-        paintEdit.strokeWidth = 4f
-        paintEdit.pathEffect = DashPathEffect(floatArrayOf(10f, 20f), 0f)
+        paintEdit.strokeWidth = 3f
+        paintEdit.pathEffect = DashPathEffect(floatArrayOf(10f, 16f), 0f)
         paintText.textAlign = Paint.Align.CENTER
         paintBorder.style = Paint.Style.STROKE
         paintBackground.style = Paint.Style.FILL
@@ -302,60 +282,34 @@ class GroupButton(attributesMap: Map<String, Any>,
     }
 
     override fun onElementDraw(canvas: Canvas) {
-        // Get element dimensions
-        val elementWidth = getElementWidth()
-        val elementHeight = getElementHeight()
+        val density = resources.displayMetrics.density
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val pressProgress = getPressVisualProgress()
 
-        // Set text size based on percentage of height
-        val textSize = getPercent(elementHeight.toFloat(), textSizePercent.toFloat())
-        paintText.textSize = textSize
-        // Set text color based on press state using new properties
-        paintText.setColor(if (isPressed) pressedTextColor else normalTextColor)
-        // Border
-        paintBorder.strokeWidth = thick.toFloat()
-        paintBorder.setColor(if (isPressed) pressedColor else normalColor)
-        // Background color
-        paintBackground.setColor(backgroundColor)
-
-        val centerX = elementWidth / 2f
-        // Calculate the baseline Y for vertical centering
-        val fontMetrics = paintText.fontMetrics
-        val baselineY = elementHeight / 2f - (fontMetrics.top + fontMetrics.bottom) / 2f
-
-        // Drawing bounds
-        rect.left = thick.toFloat() / 2
-        rect.top = rect.left
-        rect.right = getElementWidth() - rect.left
-        rect.bottom = height - rect.top
-        // Draw background
-        canvas.drawRoundRect(rect, radius.toFloat(), radius.toFloat(), paintBackground)
-        // Draw border
-        canvas.drawRoundRect(rect, radius.toFloat(), radius.toFloat(), paintBorder)
-        // Draw text using the calculated precise coordinates
-        canvas.drawText(text!!, centerX, baselineY, paintText)
+        surfaceRenderer.drawButtonSurface(
+            canvas, w, h, radius.toFloat(), thick.toFloat(), density,
+            normalColor, pressedColor, backgroundColor, pressProgress, currentMaterialTheme
+        )
+        drawCrownButtonContent(
+            canvas, w, h, density, text, "group",
+            textSizePercent, normalTextColor, pressedTextColor, pressProgress
+        )
 
         val currentMode = elementController.getMode()
-
-        if (currentMode === ElementController.Mode.Edit || currentMode === ElementController.Mode.Select) {
-            // 准备绘制边框
-            rect.left = 2f
-            rect.top = rect.left
-            rect.right = width - 2f
-            rect.bottom = height - 2f
-
-            if (currentMode === ElementController.Mode.Select && selectMode) {
-                // 情况1: 当前是 Select 模式，并且这是正在操作的那个 GroupButton
-                // 强制使用绿色边框
-                paintEdit.setColor(0xff00f91a.toInt())
-            } else {
-                // 情况2: 是 Edit 模式，或者是在 Select 模式下的其他 GroupButton
-                // (作为“可选”或“已选”项)
-                // 统一使用 onModeChanged 中设置好的 editColor (红色、橙色或蓝色)
-                paintEdit.setColor(editColor)
+        if (currentMode === ElementController.Mode.Select ||
+            (currentMode === ElementController.Mode.Edit &&
+                !elementController.isSelectedElement(this) &&
+                !elementController.isInMultiSelection(this))) {
+            val inset = 1.5f * density
+            rect.set(inset, inset, w - inset, h - inset)
+            paintEdit.color = when {
+                currentMode === ElementController.Mode.Select && selectMode -> 0xff00f91a.toInt()
+                currentMode === ElementController.Mode.Edit -> 0x55FFFFFF
+                else -> editColor
             }
-
-            // 执行绘制
-            canvas.drawRect(rect, paintEdit)
+            val corner = radius.toFloat().coerceIn(4f * density, minOf(w, h) * 0.5f)
+            canvas.drawRoundRect(rect, corner, corner, paintEdit)
         }
     }
 
@@ -388,6 +342,16 @@ class GroupButton(attributesMap: Map<String, Any>,
         elementController.getHandler().removeCallbacks(longClickRunnable)
     }
 
+    internal override fun updateCanvasBounds(canvasW: Int, canvasH: Int) {
+        super.updateCanvasBounds(canvasW, canvasH)
+        initialCentralXMax = canvasW
+        initialCentralYMax = canvasH
+        centralXMin = initialCentralXMin
+        centralYMin = initialCentralYMin
+        resizeXBorder = true
+        resizeYBorder = true
+    }
+
     private var groupPointer = -1
     private var groupStartX = 0
     private var groupStartY = 0
@@ -396,7 +360,6 @@ class GroupButton(attributesMap: Map<String, Any>,
         if (groupPointer < 0) return
         groupPointer = -1
         elementController.getHandler().removeCallbacks(longClickRunnable)
-        elementController.getHandler().removeCallbacks(longPressRunnable)
         elementController.clearAlignmentGuides()
         if (movable) {
             if (isPressed && childPositionAttributeFollow) {
@@ -408,7 +371,6 @@ class GroupButton(attributesMap: Map<String, Any>,
             updatePage()
         }
         isPressed = false
-        longPressDetected = false
         if (elementController.getMode() === ElementController.Mode.Edit) {
             editColor = 0xffdc143c.toInt()
         }
@@ -416,6 +378,13 @@ class GroupButton(attributesMap: Map<String, Any>,
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (elementController.getMode() !== ElementController.Mode.Normal) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                resizeXBorder = true
+                resizeYBorder = true
+            }
+            return super.onTouchEvent(event)
+        }
         val action = event.actionMasked
         val canceledUp = android.os.Build.VERSION.SDK_INT >= 33 &&
             (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) &&
@@ -427,6 +396,7 @@ class GroupButton(attributesMap: Map<String, Any>,
         }
         if (event.actionIndex != 0) return true
         if (action == MotionEvent.ACTION_DOWN) {
+            elementController.notifyElementUserActivity()
             releaseLatchedInput()
             groupPointer = event.getPointerId(0)
             groupStartX = getElementCentralX()
@@ -437,117 +407,52 @@ class GroupButton(attributesMap: Map<String, Any>,
             groupPointer = -1
         }
 
-        when (elementController.getMode()) {
-            ElementController.Mode.Normal -> when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    elementController.buttonVibrator()
-                    resizeXBorder = true
-                    resizeYBorder = true
-                    lastX = event.x
-                    lastY = event.y
-                    isPressed = true
-                    onClickCallback()
-                    invalidate()
-                    return true
-                }
-
-                MotionEvent.ACTION_MOVE -> {
-                    if (movable) {
-                        val deltaX = event.x - lastX
-                        val deltaY = event.y - lastY
-                        //小位移算作点击
-                        if (Math.abs(deltaX) + Math.abs(deltaY) < 0.2) return true
-
-                        if (layoutComplete) {
-                            layoutComplete = false
-                            setElementCentralX(this@GroupButton.x.toInt() + width / 2 + deltaX.toInt())
-                            setElementCentralY(this@GroupButton.y.toInt() + height / 2 + deltaY.toInt())
-                        }
-                        updatePage()
-                    }
-                    return true
-                }
-
-                MotionEvent.ACTION_UP -> {
-                    isPressed = false
-                    if (movable) {
-                        if (childPositionAttributeFollow) {
-                            for (element in childElementList) {
-                                element.setAlpha(1f)
-                            }
-                        }
-                        movable = false
-                        save()
-                    } else {
-                        onReleaseCallback()
-                    }
-                    invalidate()
-                    return true
-                }
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                elementController.buttonVibrator()
+                resizeXBorder = true
+                resizeYBorder = true
+                lastX = event.x
+                lastY = event.y
+                isPressed = true
+                onClickCallback()
+                invalidate()
+                return true
             }
 
-            ElementController.Mode.Edit -> when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    resizeXBorder = true
-                    resizeYBorder = true
-                    lastX = event.x
-                    lastY = event.y
-                    movable = false // 重置移动标志
-                    longPressDetected = false // 重置长按标志
-                    editColor = 0xffdc143c.toInt() // 红色表示初始状态
-                    invalidate()
-
-                    // 启动长按检测
-                    elementController.getHandler().removeCallbacks(longPressRunnable)
-                    elementController.getHandler().postDelayed(longPressRunnable, DRAG_EDIT_LONG_PRESS_TIMEOUT)
-                    return true
-                }
-
-                MotionEvent.ACTION_MOVE -> {
+            MotionEvent.ACTION_MOVE -> {
+                if (movable) {
                     val deltaX = event.x - lastX
                     val deltaY = event.y - lastY
+                    //小位移算作点击
+                    if (Math.abs(deltaX) + Math.abs(deltaY) < 0.2) return true
 
-                    // 小位移算作点击
-                    if (Math.abs(deltaX) + Math.abs(deltaY) < 0.2) {
-                        return true
+                    if (layoutComplete) {
+                        layoutComplete = false
+                        setElementCentralX(this@GroupButton.x.toInt() + width / 2 + deltaX.toInt())
+                        setElementCentralY(this@GroupButton.y.toInt() + height / 2 + deltaY.toInt())
                     }
-
-                    // 只有检测到长按或关闭长按移动后才允许拖动
-                    if (!elementController.isDragEditEnabled() or longPressDetected) {
-                        movable = true
-                        if (layoutComplete) {
-                            layoutComplete = false
-                            val snapResult = elementController.snapElementPosition(
-                                this,
-                                this@GroupButton.x.toInt() + width / 2 + deltaX.toInt(),
-                                this@GroupButton.y.toInt() + height / 2 + deltaY.toInt()
-                            )
-                            setElementCentralX(snapResult.centralX)
-                            setElementCentralY(snapResult.centralY)
-                        }
-                        updatePage()
-                    }
-                    return true
+                    updatePage()
                 }
-
-                MotionEvent.ACTION_UP -> {
-                    // 取消长按检测
-                    elementController.getHandler().removeCallbacks(longPressRunnable)
-                    elementController.clearAlignmentGuides()
-
-                    if (movable) {
-                        save()
-                        movable = false
-                    } else {
-                        elementController.toggleInfoPage(getInfoPage())
-                    }
-                    editColor = 0xffdc143c.toInt()
-                    invalidate()
-                    return true
-                }
+                return true
             }
 
-            else -> return super.onTouchEvent(event)
+            MotionEvent.ACTION_UP -> {
+                isPressed = false
+                if (movable) {
+                    if (childPositionAttributeFollow) {
+                        for (element in childElementList) {
+                            element.setAlpha(1f)
+                        }
+                    }
+                    movable = false
+                    save()
+                } else {
+                    onReleaseCallback()
+                }
+                invalidate()
+                return true
+            }
         }
         return true
     }
@@ -584,11 +489,10 @@ class GroupButton(attributesMap: Map<String, Any>,
         contentValues.put(COLUMN_INT_ELEMENT_PRESSED_TEXT_COLOR, pressedTextColor)
         contentValues.put(COLUMN_INT_ELEMENT_TEXT_SIZE_PERCENT, textSizePercent)
 
-        val extraAttrs = JsonObject()
-        extraAttrs.addProperty("movableInNormalMode", this.movableInNormalMode)
-        extraAttrs.addProperty("userHasManuallySet", this.userHasManuallySet)
-        extraAttrs.addProperty("isPermanentlyIndependent", this.isPermanentlyIndependent)
-        contentValues.put(COLUMN_STRING_EXTRA_ATTRIBUTES, Gson().toJson(extraAttrs))
+        setCrownExtra("movableInNormalMode", this.movableInNormalMode)
+        setCrownExtra("userHasManuallySet", this.userHasManuallySet)
+        setCrownExtra("isPermanentlyIndependent", this.isPermanentlyIndependent)
+        contentValues.put(COLUMN_STRING_EXTRA_ATTRIBUTES, crownExtrasJson())
 
         elementController.updateElement(elementId!!, contentValues)
     }
@@ -1040,6 +944,9 @@ class GroupButton(attributesMap: Map<String, Any>,
         return childIds
     }
 
+    internal fun positionFollowers(): List<Element> =
+        if (childPositionAttributeFollow) childElementList.toList() else emptyList()
+
     protected fun setElementText(text: String?) {
         this.text = text
         invalidate()
@@ -1352,5 +1259,61 @@ class GroupButton(attributesMap: Map<String, Any>,
                 }
             }
         }
+    }
+
+    override fun getCrownStyle(): CrownElementStyle {
+        return CrownElementStyle(
+            normalColor = normalColor,
+            pressedColor = pressedColor,
+            backgroundColor = backgroundColor,
+            normalTextColor = normalTextColor,
+            pressedTextColor = pressedTextColor,
+            radius = radius,
+            thick = thick,
+            textSizePercent = textSizePercent
+        )
+    }
+
+    override fun applyCrownStyle(style: CrownElementStyle) {
+        normalColor = style.normalColor
+        pressedColor = style.pressedColor
+        backgroundColor = style.backgroundColor
+        style.normalTextColor?.let { normalTextColor = it }
+        style.pressedTextColor?.let { pressedTextColor = it }
+        style.radius?.let { radius = it.coerceAtMost(minOf(getElementWidth(), getElementHeight()) / 2) }
+        style.thick?.let { thick = it }
+        style.textSizePercent?.let { textSizePercent = it }
+        invalidate()
+        updatePage()
+    }
+
+    override fun getOverallOpacityPercent(): Int {
+        return ((Color.alpha(normalColor) * 100 + 127) / 255).coerceIn(10, 100)
+    }
+
+    override fun setOverallOpacityPercent(percent: Int) {
+        val p = percent.coerceIn(10, 100)
+        val borderAlpha = (p * 255f / 100f).toInt().coerceIn(25, 255)
+        val pressedAlpha = maxOf(borderAlpha, (borderAlpha * 1.15f).toInt().coerceAtMost(255))
+        val bgAlpha = if (Color.alpha(backgroundColor) == 0) 0 else (0x48 * p / 100f).toInt().coerceIn(8, 220)
+        val textAlpha = (p * 255f / 100f).toInt().coerceIn(50, 255)
+        normalColor = (normalColor and 0x00FFFFFF) or (borderAlpha shl 24)
+        pressedColor = (pressedColor and 0x00FFFFFF) or (pressedAlpha shl 24)
+        backgroundColor = (backgroundColor and 0x00FFFFFF) or (bgAlpha shl 24)
+        normalTextColor = (normalTextColor and 0x00FFFFFF) or (textAlpha shl 24)
+        pressedTextColor = (pressedTextColor and 0x00FFFFFF) or (textAlpha shl 24)
+        invalidate()
+        updatePage()
+    }
+
+    override fun setRoundedPreset(preset: Int) {
+        val maxR = minOf(getElementWidth(), getElementHeight()) / 2
+        radius = when (preset) {
+            0 -> 6.coerceAtMost(maxR)
+            1 -> (maxR * 0.48f).toInt().coerceAtLeast(10).coerceAtMost(maxR)
+            else -> maxR
+        }
+        invalidate()
+        updatePage()
     }
 }

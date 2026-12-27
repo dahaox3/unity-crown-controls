@@ -260,4 +260,6 @@
   <string name="wheel_select_group_title">选择一个组按键</string>
   <string name="wheel_new_group_created">新组按键已创建并关联，请进行配置</string>
   <string name="wheel_section_title">分区 %1$d</string>
+  <string name="crown_profile_created">已创建“%1$s”，可在配置列表中切换。</string>
+  <string name="config_save_failed">配置保存失败</string>
 </resources>

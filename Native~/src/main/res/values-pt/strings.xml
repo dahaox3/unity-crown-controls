@@ -14,4 +14,5 @@
   <string name="crown_config_segment_layout">Esquema</string>
   <string name="crown_config_segment_touch">Toque</string>
   <string name="crown_config_segment_feedback">Vibração</string>
+  <string name="config_save_failed">Falha ao salvar configuração</string>
 </resources>

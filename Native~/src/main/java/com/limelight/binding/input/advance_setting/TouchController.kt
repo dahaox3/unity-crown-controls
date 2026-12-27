@@ -1,4 +1,4 @@
-// Derived from Moonlight V+ 59b946e. Modified for local input, 2026-12-13.
+// Derived from Moonlight V+ ea5c87e. Modified for local input, 2026-12-27.
 package com.limelight.binding.input.advance_setting
 
 import android.os.Build
@@ -9,7 +9,7 @@ import android.view.View
 import com.limelight.Game
 
 class TouchController(
-    private val game: Game,
+    private val game: Game?,
     private val controllerManager: ControllerManager,
     private val touchView: View
 ) {
@@ -38,18 +38,19 @@ class TouchController(
     }
 
     fun adjustTouchSense(sense: Int) {
-        game.updateTouchpadSensitivity(sense)
+        game?.updateTouchpadSensitivity(sense)
     }
 
     fun setTouchMode(enableRelativeTouch: Boolean) {
-        game.setTouchMode(enableRelativeTouch)
+        game?.setTouchMode(enableRelativeTouch)
     }
 
     fun setEnhancedTouch(enableRelativeTouch: Boolean) {
-        game.setEnhancedTouch(enableRelativeTouch)
+        game?.setEnhancedTouch(enableRelativeTouch)
     }
 
     fun mouseMove(deltaX: Float, deltaY: Float, sense: Double) {
+        val activeGame = game ?: return
         val preDeltaX = deltaX
         val preDeltaY = deltaY
         xFactor = Game.REFERENCE_HORIZ_RES / touchView.width.toDouble() * sense
@@ -62,7 +63,7 @@ class TouchController(
         if (preDeltaY < 0) {
             adjustedDeltaY = -adjustedDeltaY
         }
-        game.mouseMove(adjustedDeltaX, adjustedDeltaY)
+        activeGame.mouseMove(adjustedDeltaX, adjustedDeltaY)
     }
 
     /**
@@ -70,7 +71,7 @@ class TouchController(
      * @param enable true 为激活 (由 Game 处理触摸), false 为屏蔽 (触摸被消费掉)。
      */
     fun enableTouch(enable: Boolean) {
-        game.inputEnabled(enable)
+        game?.inputEnabled(enable)
         if (enable) {
             touchView.setOnTouchListener(game)
         } else {

@@ -28,4 +28,5 @@
   <string name="crown_config_segment_layout">佈局</string>
   <string name="crown_config_segment_touch">觸控</string>
   <string name="crown_config_segment_feedback">振動</string>
+  <string name="crown_profile_created">已建立「%1$s」，可在設定檔清單中切換。</string>
 </resources>

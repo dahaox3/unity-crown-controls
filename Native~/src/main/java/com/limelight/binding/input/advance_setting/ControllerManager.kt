@@ -1,4 +1,4 @@
-// Derived from Moonlight V+ 59b946e. Modified for local input, 2026-12-13.
+// Derived from Moonlight V+ ea5c87e. Modified for local input, 2026-12-27.
 package com.limelight.binding.input.advance_setting
 
 import android.content.Context
@@ -30,7 +30,7 @@ class ControllerManager(layout: FrameLayout, context: Context) {
                 val layerElement =
                     advanceSettingView!!.findViewById<FrameLayout>(R.id.layer_2_element)
                 field = TouchController(
-                    (context as Game?)!!,
+                    context as? Game,
                     this,
                     layerElement.findViewById<View>(R.id.element_touch_view)
                 )
@@ -143,7 +143,7 @@ class ControllerManager(layout: FrameLayout, context: Context) {
     fun setVirtualElementsSuppressedByKeyboard(suppressed: Boolean) {
         val layer = virtualElementsLayer ?: return
         if (suppressed) {
-            (context as Game).releaseInput()
+            (context as? Game)?.releaseInput()
             if (virtualElementsVisibilityBeforeKeyboard == null) {
                 virtualElementsVisibilityBeforeKeyboard = layer.visibility
             }

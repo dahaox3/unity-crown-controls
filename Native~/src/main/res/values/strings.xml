@@ -262,4 +262,6 @@
   <string name="wheel_select_group_title">Select Group Button</string>
   <string name="wheel_new_group_created">New group button created and linked. Configure it next.</string>
   <string name="wheel_section_title">Section %1$d</string>
+  <string name="crown_profile_created">Created %1$s. Select it to switch profiles.</string>
+  <string name="config_save_failed">Configuration save failed</string>
 </resources>

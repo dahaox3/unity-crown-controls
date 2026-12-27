@@ -1,3 +1,3 @@
-Moonlight V+ Crown, GPL v3. https://github.com/qiin2333/moonlight-vplus/tree/59b946e59a13eb87ed062c4422a834766b2b7872
-Local adaptation https://github.com/dahaox3/unity-crown-controls
+Moonlight V+ Crown, GPL v3. https://github.com/qiin2333/moonlight-vplus/tree/ea5c87ef6bcf73c8d670ae93141e9c7e78870d3c
+Local Android and Unity input adaptation updated 2026-12-27. https://github.com/dahaox3/unity-crown-controls
 Phosphor icons under MIT.

@@ -2,6 +2,7 @@
 package com.limelight
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Rect
 import android.os.Build
@@ -59,6 +60,7 @@ class Game(val activity: Activity, val extensionTitle: String) :
     private var editing = false
     private var interceptBack = false
     private var systemBack: Any? = null
+    private var inputDialog: AlertDialog? = null
     private var picker: CrownConfigPickerDialog? = null
     private var surface: SurfaceView? = null
     private var menu: SuperPageLayout? = null
@@ -195,10 +197,14 @@ class Game(val activity: Activity, val extensionTitle: String) :
         if (activity.window.callback === delegated && previous != null) activity.window.callback = previous
         if (Build.VERSION.SDK_INT >= 33) systemBack?.let { ModernBack.unregister(activity, it) }
         receiver.close()
+        inputDialog?.dismiss()
         picker?.dismiss()
         releaseInput()
         listeners.clear()
-        if (ready) manager.superConfigDatabaseHelper?.close()
+        if (ready) {
+            manager.elementController?.dispose()
+            manager.superConfigDatabaseHelper?.close()
+        }
         if (root.parent == content && root.isAttachedToWindow) content.removeView(root)
     }
 
@@ -236,13 +242,27 @@ class Game(val activity: Activity, val extensionTitle: String) :
     fun showGameMenu(device: Any?) = back()
     fun toggleBackKeyMenuType() = back()
 
+    fun showCrownInputDialog(dialog: AlertDialog) {
+        if (isFinishing || isDestroyed || inputDialog != null || picker != null) return
+        inputDialog = dialog
+        dialog.setOnDismissListener {
+            if (inputDialog === dialog) inputDialog = null
+        }
+        try {
+            dialog.show()
+        } catch (_: WindowManager.BadTokenException) {
+            inputDialog = null
+        }
+    }
+
     fun showCrownConfigPicker(choices: List<CrownConfigChoice>, onSelected: (CrownConfigChoice) -> Unit, onDismiss: () -> Unit) {
-        if (isFinishing || isDestroyed || choices.isEmpty() || picker != null) return
+        if (isFinishing || isDestroyed || choices.isEmpty() || picker != null || inputDialog != null) return
         val window = CrownConfigPickerDialog(this, choices,
             readAxes = { e -> listOf(
                 e.getAxisValue(MotionEvent.AXIS_X) to e.getAxisValue(MotionEvent.AXIS_Y),
                 e.getAxisValue(MotionEvent.AXIS_HAT_X) to e.getAxisValue(MotionEvent.AXIS_HAT_Y)
             ) to e.getAxisValue(MotionEvent.AXIS_RZ) },
+            onInputFocusLost = ::releaseInput,
             onSelected = onSelected)
         picker = window
         window.setOnDismissListener {

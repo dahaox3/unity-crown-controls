@@ -1,5 +1,4 @@
-// Derived from Moonlight V+ 59b946e (GPL-3.0, see upstream LICENSE.txt).
-// Local Android adaptation: com.limelight.local, 2026-12-13.
+// Derived from Moonlight V+ ea5c87e. Modified for local input, 2026-12-27.
 package com.limelight.local
 
 /** Keeps sub-unit motion until the next event and splits output without Short wrapping. */
@@ -7,7 +6,12 @@ internal class TouchpadScrollScaler {
     private var remainder = 0.0
 
     fun send(delta: Int, percent: Int, emit: (Short) -> Unit) {
-        val scaled = delta.toDouble() * 5 * percent.coerceIn(1, 500) / 100 + remainder
+        sendWheelUnits(delta.toDouble() * 5 * percent.coerceIn(1, 500) / 100, emit)
+    }
+
+    fun sendWheelUnits(delta: Double, emit: (Short) -> Unit) {
+        if (!delta.isFinite()) return
+        val scaled = delta + remainder
         val whole = scaled.toLong()
         remainder = scaled - whole
         // Bound work per MotionEvent even if a malformed source supplies an extreme delta.
