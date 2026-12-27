@@ -343,7 +343,6 @@ class CrownFloatingToolbarController(
     private fun savePopoverEdit(edit: ElementEdit) {
         if (edit.element !== popoverElement) return
         edit.element.save()
-        edit.element.persistCrownLayoutExtras()
         elementController.commitElementChange(edit.element, edit.before)
     }
 

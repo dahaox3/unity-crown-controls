@@ -15,7 +15,7 @@ namespace UnityCrown
     {
         const string Bridge = "com.limelight.local.CrownBridge";
         static TouchControls instance;
-        static string profiles;
+        static string defaults;
         static readonly KeyCode[] DefaultKeys = {
             KeyCode.Space,KeyCode.Q,KeyCode.E,KeyCode.C,KeyCode.S,KeyCode.LeftShift,KeyCode.Escape,KeyCode.Mouse1
         };
@@ -36,12 +36,21 @@ namespace UnityCrown
         public static void Configure(string settingsId, KeyCode[] actions, bool horizontal, bool vertical,
                                      KeyCode[] combo0, KeyCode[] combo1, bool initiallyVisible, bool arrows)
         {
-            profiles = LegacyProfiles.Export(settingsId,actions,horizontal,vertical,combo0,combo1,initiallyVisible,arrows);
+            // Keep calls with a project name source-compatible. Layouts are per Android app.
+            Configure(actions, horizontal, vertical, combo0, combo1, initiallyVisible, arrows);
+        }
+
+        public static void Configure(KeyCode[] actions, bool horizontal = false, bool vertical = false,
+                                     KeyCode[] combo0 = null, KeyCode[] combo1 = null,
+                                     bool initiallyVisible = true, bool arrows = false)
+        {
+            defaults = JsonUtility.ToJson(new CrownDefaults(actions, horizontal, vertical,
+                combo0, combo1, initiallyVisible, arrows));
         }
         public static void Install()
         {
             if (instance != null || Application.platform != RuntimePlatform.Android) return;
-            if (profiles == null) Configure("default", DefaultKeys,true,true,null,null);
+            if (defaults == null) Configure(DefaultKeys, true, true);
             var container = new GameObject("UnityCrown.Input");
             DontDestroyOnLoad(container);
             instance = container.AddComponent<TouchControls>();
@@ -58,7 +67,7 @@ namespace UnityCrown
             if (instance == null) return;
             using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
             using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
-                instance.bridge.CallStatic("install",activity,profiles,title ?? "");
+                instance.bridge.CallStatic("install",activity,defaults,title ?? "");
             instance.attached = true;
         }
         public static string Crown(string command)

@@ -26,7 +26,7 @@ object CrownBridge {
     private var packet = IntArray(128)
     private var used = 0
 
-    @JvmStatic fun install(activity: Activity, profiles: String, extensionTitle: String) {
+    @JvmStatic fun install(activity: Activity, defaults: String, extensionTitle: String) {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             val previous = current.get()
@@ -34,7 +34,7 @@ object CrownBridge {
             previous?.dispose()
             val host = Game(activity, extensionTitle)
             current = WeakReference(host)
-            host.attach(profiles)
+            host.attach(defaults)
         }
     }
 

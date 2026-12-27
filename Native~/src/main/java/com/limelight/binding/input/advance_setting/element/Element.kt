@@ -89,6 +89,7 @@ abstract class Element(attributesMap: Map<String, Any>, elementController: Eleme
         private const val CORNER_BOTTOM_RIGHT = 4
 
         const val CROWN_EXTRA_MATERIAL_PRESET = "materialPreset"
+        const val CROWN_EXTRA_BUNDLE = "templateBundle"
         const val CROWN_EXTRA_ICON = "iconId"
         const val CROWN_EXTRA_CONTENT_MODE = "contentMode"
         const val CROWN_EXTRA_ASPECT_LOCK = "aspectLock"
@@ -267,6 +268,12 @@ abstract class Element(attributesMap: Map<String, Any>, elementController: Eleme
         if (extraAttributes != null) crownExtras.putAll(parseCrownExtras(extraAttributes))
         val parentView = parent as? View
         if (parentView != null && parentView.width > 0 && parentView.height > 0) {
+            // These are the same values SQLite is about to receive. Rotation may
+            // return to this canvas without ever recreating the Android views.
+            baselineCentralX = x
+            baselineCentralY = y
+            baselineWidth = width
+            baselineHeight = height
             recordCrownLayout(parentView.width, parentView.height, x, y, width, height)
         } else if (extraAttributes == null) {
             return
@@ -810,6 +817,34 @@ abstract class Element(attributesMap: Map<String, Any>, elementController: Eleme
         }
     }
 
+    // Track the physical contact even on controls that do not use View.isPressed.
+    // A latched switch stays active independently of the contact that toggled it.
+    private var contactId = MotionEvent.INVALID_POINTER_ID
+    internal val inUse: Boolean
+        get() = contactId != MotionEvent.INVALID_POINTER_ID || isPressed
+
+    internal fun clearContact() {
+        contactId = MotionEvent.INVALID_POINTER_ID
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (elementController.getMode() !== ElementController.Mode.Normal)
+            return super.dispatchTouchEvent(event)
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            contactId = event.getPointerId(event.actionIndex)
+            elementController.notifyElementUserActivity()
+        }
+        val handled = super.dispatchTouchEvent(event)
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL ||
+            (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.actionIndex) == contactId) ||
+            (action == MotionEvent.ACTION_DOWN && !handled)) {
+            clearContact()
+            elementController.notifyElementUserActivity()
+        }
+        return handled
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (elementController.getMode() !== ElementController.Mode.Normal &&
             event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
@@ -826,9 +861,6 @@ abstract class Element(attributesMap: Map<String, Any>, elementController: Eleme
 
         when (elementController.getMode()) {
             ElementController.Mode.Normal -> {
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    elementController.notifyElementUserActivity()
-                }
                 elementController.beginElementEvent(this, event.actionMasked)
                 try {
                     return onElementTouchEvent(event)
@@ -917,8 +949,6 @@ abstract class Element(attributesMap: Map<String, Any>, elementController: Eleme
                                 elementController.saveMultiSelection()
                             } else {
                                 save()
-                                // Keep the anchor baseline in sync with the edited geometry.
-                                persistCrownLayoutExtras()
                                 elementController.commitElementChange(this, editSnapshotBeforeGesture)
                             }
                             elementController.notifyElementTransformFinished(this)

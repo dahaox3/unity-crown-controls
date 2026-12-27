@@ -222,7 +222,7 @@ object CrownTemplateBundles {
                 addButton("ESC", "k${KeyEvent.KEYCODE_ESCAPE}", 0.10f, 0.14f, 40, widthDp = 58, heightDp = 36, roundPill = false)
                 addButton("TAB", "k${KeyEvent.KEYCODE_TAB}", 0.19f, 0.14f, 40, widthDp = 58, heightDp = 36, roundPill = false)
                 addButton("ENTER", "k${KeyEvent.KEYCODE_ENTER}", 0.86f, 0.40f, 44, widthDp = 74, heightDp = 42, roundPill = false)
-                addButton("DEL", "k${KeyEvent.KEYCODE_DEL}", 0.75f, 0.40f, 44, widthDp = 62, heightDp = 42, roundPill = false)
+                addButton("DEL", "k${KeyEvent.KEYCODE_FORWARD_DEL}", 0.75f, 0.40f, 44, widthDp = 62, heightDp = 42, roundPill = false)
                 addButton("KEY", "PKS", 0.10f, 0.28f, 40, widthDp = 58, heightDp = 36, roundPill = false)
                 addCombine(
                     "Ctrl+C",

@@ -96,4 +96,9 @@
     <string name="crown_inspector_apply_all">应用样式到所有按键</string>
     <string name="crown_inspector_apply_same_type">应用样式到同类按键</string>
     <string name="crown_style_applied_count">已将样式应用到 %1$d 个控件</string>
+    <string name="crown_initial_dual">双手布局</string>
+    <string name="crown_initial_single">单手布局</string>
+    <string name="crown_initial_failure">初始按键创建失败，可打开王冠菜单编辑布局。</string>
+    <string name="crown_bundle_repeat">当前布局已有「%1$s」，再添加一组可能遮挡原有按键。仍要添加吗？</string>
+    <string name="crown_bundle_repeat_accept">仍要添加</string>
 </resources>

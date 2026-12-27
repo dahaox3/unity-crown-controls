@@ -143,6 +143,11 @@ class PageDeviceController(
             return context.getString(R.string.empty_value) // 返回一个明确的"未设置"状态
         }
 
+        when (value) {
+            "k326" -> return "F13"
+            "k327" -> return "F14"
+            "k328" -> return "F15"
+        }
         // 2. 查找视图
         val foundView = devicePage.findViewWithTag<View>(value)
 

@@ -19,8 +19,11 @@ namespace UnityCrown.Samples
 
         private void Awake()
         {
-            TouchControls.Configure("unity-crown-input-demo", new[] { KeyCode.Space, KeyCode.LeftShift, KeyCode.Mouse1 },
-                true, true, new[] { KeyCode.W, KeyCode.D }, new[] { KeyCode.LeftShift, KeyCode.W });
+            TouchControls.Configure(
+                new[] { KeyCode.Space, KeyCode.LeftShift, KeyCode.Mouse1 },
+                horizontal: true, vertical: true,
+                combo0: new[] { KeyCode.W, KeyCode.D },
+                combo1: new[] { KeyCode.LeftShift, KeyCode.W });
             TouchControls.Install();
             var camera = gameObject.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;

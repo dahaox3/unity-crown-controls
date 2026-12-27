@@ -96,4 +96,9 @@
     <string name="crown_inspector_apply_all">Apply Style to All</string>
     <string name="crown_inspector_apply_same_type">Apply Style to Same Type</string>
     <string name="crown_style_applied_count">Applied style to %1$d controls</string>
+    <string name="crown_initial_dual">Two hands</string>
+    <string name="crown_initial_single">One hand</string>
+    <string name="crown_initial_failure">Could not create the initial controls. Open Crown to edit the layout.</string>
+    <string name="crown_bundle_repeat">This layout already contains %1$s. Another copy may overlap it. Add another copy?</string>
+    <string name="crown_bundle_repeat_accept">Add copy</string>
 </resources>

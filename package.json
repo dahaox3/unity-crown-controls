@@ -1,6 +1,6 @@
 {
   "name": "com.dahaox3.unity-crown-controls",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "displayName": "Unity Crown Controls",
   "description": "Moonlight V+ Crown menus, layout editor, touch controls and gestures for offline Android Unity players.",
   "unity": "2022.3",

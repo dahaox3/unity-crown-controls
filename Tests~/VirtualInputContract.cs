@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Compile this file into the same test assembly as the two unmodified runtime files.
+// Compile this file into the same test assembly as the unmodified runtime files.
 using System;
 using UnityEngine;
 using UnityCrown;
@@ -255,10 +255,61 @@ public static class VirtualInputContract
         State(v,K.Space,false,false,true);
         Must(v.Text.Length==0 && !v.ShowExtension,"transients-cleared"); Idle(v);
     }
+    static void InitialBindings()
+    {
+        var defaults = new CrownDefaults(new[]{K.Space},false,false,null,Array.Empty<K>(),true,false);
+        Must(defaults.actions.Length == 1 && defaults.actions[0].tag == "k62","one-action");
+        Must(defaults.combo0.Length == 0 && defaults.combo1.Length == 0,"no-implicit-shortcuts");
+        for (int i = 0; i < 15; ++i) {
+            var key = (K)((int)K.JoystickButton0 + i);
+            var slot = (K)((int)K.Joystick1Button0 + i);
+            var tag = CrownBinding.Encode(new[]{key}, "actions")[0].tag;
+            Must(tag == CrownBinding.Encode(new[]{slot}, "actions")[0].tag, "slot-one-alias");
+            int mask = int.Parse(tag.Substring(1));
+            var input = new VirtualInput();
+            input.Advance(new[]{Pad, mask, 0, 0});
+            State(input,key,true,true,false);
+            input.Advance(new[]{Pad, 0, 0, 0});
+            State(input,key,false,false,true);
+        }
+        for (int i=0;i<3;i++) {
+            var key = (K)((int)K.F13 + i);
+            var tag = CrownBinding.Encode(new[]{key},"actions")[0].tag;
+            Must(tag=="k"+(326+i) && UnityKeys.Mouse(326+i)==K.None, "extended-function-tag");
+            var input = new VirtualInput();
+            input.Advance(new[]{Key,326+i,1,0});
+            State(input,key,true,true,false);
+            input.Advance(new[]{Key,326+i,0,0});
+            State(input,key,false,false,true);
+        }
+        var chord = new CrownDefaults(new[]{K.Delete,K.Backspace},true,true,null,
+            new[]{K.LeftControl,K.F13},true,false);
+        Must(chord.actions[0].tag=="k112" && chord.actions[1].tag=="k67","delete-tags");
+        Must(chord.combo0.Length==0 && chord.combo1[1].tag=="k326","second-chord-only");
+    }
+
+    static void InvalidBindings()
+    {
+        void Reject(Action run, string name, string detail)
+        {
+            try { run(); }
+            catch(ArgumentException ex) {
+                Must(ex.ParamName == name && ex.Message.Contains(detail), "specific-error");
+                return;
+            }
+            Must(false,"accepted-invalid-binding");
+        }
+        foreach (var key in new[]{K.None, K.JoystickButton15, K.Joystick2Button0, K.Mouse5})
+            Reject(()=>CrownBinding.Encode(new[]{K.A,key},"actions"),"actions",key.ToString());
+        Reject(()=>CrownBinding.Encode(new[]{K.JoystickButton0,K.Joystick1Button0},"combo0"),"combo0","[1]");
+        Reject(()=>new CrownDefaults(new K[0],false,false,null,
+            new[]{K.A,K.B,K.C,K.D,K.E,K.F},false,false), "combo1", "five");
+    }
+
     static void UnknownKeys()
     {
         var v=new VirtualInput();
-        foreach(int n in new[]{-1,0,323,324,325,326,327,328,329,65535}) {
+        foreach(int n in new[]{-1,0,323,324,325,329,65535}) {
             Must(UnityKeys.Android(n)==K.None && UnityKeys.Mouse(n)==K.None,"unknown-key");
             v.Advance(new[]{Key,n,1,0, Key,n,0,0, 1001,0,0,0});
             Must(v.Held.Count==0 && v.Down.Count==0 && v.Up.Count==0,"unknown-edges");
@@ -328,6 +379,8 @@ public static class VirtualInputContract
         Scenario("controller_motion",ControllerMotion);
         Scenario("controller_frame_boundary",ControllerFrameBoundary);
         Scenario("utf16_and_extension",TextEvents);
+        Scenario("initial_bindings",InitialBindings);
+        Scenario("invalid_bindings",InvalidBindings);
         Scenario("unknown_keys",UnknownKeys);
         Scenario("unknown_mouse",UnknownMouse);
         Scenario("queue_overflow",Overflow);

@@ -102,7 +102,7 @@ class Game(val activity: Activity, val extensionTitle: String) :
         touch.bounds(l, t, w, h)
     }
 
-    fun attach(profiles: String) {
+    fun attach(defaults: String) {
         root.isMotionEventSplittingEnabled = true
         root.findViewById<FrameLayout>(R.id.layer_2_element).isMotionEventSplittingEnabled = true
         root.tag = "crown.root"
@@ -118,9 +118,10 @@ class Game(val activity: Activity, val extensionTitle: String) :
             updateBounds()
             manager = ControllerManager(root, this)
             visible = try {
-                ProfileImporter.install(this, manager, profiles, root.width, root.height)
+                InitialControls.install(this, manager, defaults, root, cursor)
             } catch (failure: Exception) {
-                android.util.Log.w("Crown", "Layout import skipped: " + failure.javaClass.simpleName)
+                android.util.Log.e("Crown", "Cannot create initial Crown controls", failure)
+                android.widget.Toast.makeText(this, R.string.crown_initial_failure, android.widget.Toast.LENGTH_LONG).show()
                 true
             }
             manager.refreshLayout()

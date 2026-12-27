@@ -96,11 +96,11 @@ class NumberSeekbar : LinearLayout {
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar) {
-                onNumberSeekbarChangeListener?.onStartTrackingTouch(seekBar)
+                beginUserEdit()
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {
-                onNumberSeekbarChangeListener?.onStopTrackingTouch(seekBar)
+                finishUserEdit()
             }
         })
 
@@ -109,14 +109,14 @@ class NumberSeekbar : LinearLayout {
         fun finishKeyChange() {
             if (changingWithKeys) {
                 changingWithKeys = false
-                onNumberSeekbarChangeListener?.onStopTrackingTouch(numberSeekbarSeekbar)
+                finishUserEdit()
             }
         }
         numberSeekbarSeekbar.setOnKeyListener { _, code, event ->
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 if (event.action == KeyEvent.ACTION_DOWN && numberSeekbarSeekbar.isEnabled && !changingWithKeys) {
                     changingWithKeys = true
-                    onNumberSeekbarChangeListener?.onStartTrackingTouch(numberSeekbarSeekbar)
+                    beginUserEdit()
                 } else if (event.action == KeyEvent.ACTION_UP) {
                     finishKeyChange()
                 }
@@ -131,6 +131,21 @@ class NumberSeekbar : LinearLayout {
         numberSeekbarNumber.setOnClickListener { showValueInput() }
     }
 
+    internal var onBeginUserEdit: (() -> (() -> Unit)?)? = null
+    private var commitEdit: (() -> Unit)? = null
+
+    private fun beginUserEdit() {
+        commitEdit = onBeginUserEdit?.invoke()
+        onNumberSeekbarChangeListener?.onStartTrackingTouch(numberSeekbarSeekbar)
+    }
+
+    private fun finishUserEdit() {
+        val commit = commitEdit
+        commitEdit = null
+        onNumberSeekbarChangeListener?.onStopTrackingTouch(numberSeekbarSeekbar)
+        commit?.invoke()
+    }
+
     private fun changeBy(delta: Int) {
         changeTo((value.toLong() + delta).coerceIn(
             minimumValue.toLong(), (minimumValue + numberSeekbarSeekbar.max).toLong()).toInt())
@@ -138,9 +153,9 @@ class NumberSeekbar : LinearLayout {
 
     private fun changeTo(logicalValue: Int) {
         if (!numberSeekbarSeekbar.isEnabled || logicalValue == value) return
-        onNumberSeekbarChangeListener?.onStartTrackingTouch(numberSeekbarSeekbar)
+        beginUserEdit()
         numberSeekbarSeekbar.progress = logicalValue - minimumValue
-        onNumberSeekbarChangeListener?.onStopTrackingTouch(numberSeekbarSeekbar)
+        finishUserEdit()
     }
 
     private fun updateDisplayedValue() {

@@ -396,7 +396,6 @@ class GroupButton(attributesMap: Map<String, Any>,
         }
         if (event.actionIndex != 0) return true
         if (action == MotionEvent.ACTION_DOWN) {
-            elementController.notifyElementUserActivity()
             releaseLatchedInput()
             groupPointer = event.getPointerId(0)
             groupStartX = getElementCentralX()

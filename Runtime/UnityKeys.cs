@@ -1,4 +1,4 @@
-// Maps Moonlight V+ 59b946e Crown binding tags to Unity's legacy KeyCode API.
+// Maps Moonlight V+ Crown binding tags to Unity's KeyCode API.
 // Source conventions: ElementController, ControllerPacket and layout_keyboard_*.xml.
 using UnityEngine;
 
@@ -76,8 +76,10 @@ namespace UnityCrown
                 case 161: return KeyCode.KeypadEquals;
                 case 162: return KeyCode.LeftParen;
                 case 163: return KeyCode.RightParen;
-                // The upstream keyboard offers F1 through F12. Ignore raw Unity mouse
-                // codes (323..329) here, including newer Android key codes in that range.
+                // Android API 36 codes. These are local KEY records, never mouse indices.
+                case 326: return KeyCode.F13;
+                case 327: return KeyCode.F14;
+                case 328: return KeyCode.F15;
                 default: return KeyCode.None;
             }
         }

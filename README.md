@@ -4,25 +4,25 @@
 
 ## 安装和试用
 
-1. 在 Unity Package Manager 选择 **Add package from git URL**，填入 `https://github.com/dahaox3/unity-crown-controls.git#unity-v0.4.0`。已有项目升级时保留原来的存储标识。
+1. 在 Unity Package Manager 选择 **Add package from git URL**，填入 `https://github.com/dahaox3/unity-crown-controls.git#unity-v0.5.0`。
 2. Android 使用 **Activity** 入口，最低 API 26。示例使用 Input Manager 和 uGUI。请先移除同一项目里单独导入的旧版王冠 JAR、AAR 和脚本，避免类与资源重名。
 3. 从包的 Samples 导入 **Input Demo**，打开 `InputDemo.unity`，构建到 Android。轻点右键，松手后立即在中央拖动。示例会报告按下、抬起和拖动事件。用系统返回打开王冠，再按返回逐层退出。
 4. 进入编辑模式可添加、重绑、复制和删除控件。长按拖动和直接拖动沿用原编辑器的操作。需要持续按住时选择开关键，开启后按下色会保留到再次点击或输入被重置。暂时隐藏不删除布局。
 
 包已带 `Runtime/Plugins/Android/MoonlightCrown.aar`。导出脚本在 Unity 的 Gradle 工程里补齐 AndroidX、Kotlin 运行库和 Gson 依赖。首次构建需要能访问 Google Maven、Maven Central 或对应的本地缓存。游戏运行期间王冠只在进程内传递输入。
 
-## 0.4.0 编辑器
+## 0.5.0 编辑器
 
-- 从王冠菜单进入编辑模式，使用浮动工具栏添加控件、连续快绑、撤销和重做。选中控件后可调整尺寸、圆角和透明度，也可以用样式刷复制外观。
-- 多选后可以对齐、等距排列、镜像复制或批量改键。手柄、FPS / TPS、MOBA 和桌面四组模板可一次添加多个控件。不需要时可整组撤销。
-- 质感菜单提供磨砂微光、极简隐匿、赛博霓虹和掌机拟物。旧布局保留原有样式。打开闲置自动淡化后，首次触碰控件会恢复显示并执行按键。
-- 编辑时可显示安全区边界。窗口大小变化时，控件按保存的布局重新定位。配置页支持直接新建配置，数值设置支持精确输入。
+- 使用浮动工具栏添加控件、连续快绑、撤销和重做。选中控件后可调整尺寸、圆角和透明度，也可以用样式刷复制外观。拖动边角或精确输入位置后，旋转屏幕再转回，保留最新编辑的尺寸和位置。
+- 多选后可以对齐、等距排列、镜像复制或批量改键。手柄、FPS / TPS、MOBA 和桌面模板可整组添加、撤销和重做。同一配置里还留有这个模板的控件时，再次添加需要确认。确认后两组位置可能重合。桌面模板的 `DEL` 向前删除，退格请绑定 `Backspace`。
+- 质感菜单提供磨砂微光、极简隐匿、赛博霓虹和掌机拟物。开启闲置淡化后，持续按住或锁定的控件保持亮起。轻触已经淡化的按键会立即执行按键动作。
+- 编辑时可显示安全区边界。配置页支持直接新建配置，数值设置支持精确输入。
 
-本包同步了 Moonlight V+ 的离线编辑和输入功能。屏幕采集、AI 布局、在线市场和串流服务均未引入。已有 0.3.0 工程可沿用原来的 C# 调用和配置数据库。
+本包同步了 Moonlight V+ 的离线编辑和输入功能。屏幕采集、AI 布局、在线市场和串流服务均未引入。
 
 ## 接入一个游戏
 
-在首次场景加载前给出预设。各参数依次为存储标识、常用键、水平轴、垂直轴和两组组合键。保持原有标识和按键顺序，方便从旧版迁移。
+在第一次挂载王冠前调用 `Configure`。只需要一个空格键时，使用 `TouchControls.Configure(new[] { KeyCode.Space });` 即可。下面的示例还启用了双轴摇杆、左 Shift、鼠标右键和两组组合键。
 
 ```csharp
 using UnityCrown;
@@ -33,16 +33,22 @@ static class Controls
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Setup()
     {
-        TouchControls.Configure("my-game",
+        TouchControls.Configure(
             new[] { KeyCode.Space, KeyCode.LeftShift, KeyCode.Mouse1 },
-            true, true, new[] { KeyCode.W, KeyCode.D },
-            new[] { KeyCode.LeftShift, KeyCode.W });
+            horizontal: true, vertical: true,
+            combo0: new[] { KeyCode.W, KeyCode.D },
+            combo1: new[] { KeyCode.LeftShift, KeyCode.W });
         TouchControls.Install();
     }
 }
 ```
 
-默认情况下，首场景加载完毕会挂载王冠。若希望初始收起控件，可在 `Configure` 的最后追加 `false, false`。第一个布尔值指定首次显示，第二个指定摇杆是否使用方向键绑定。用户保存过的配置优先。旧版 Unity 布局只在本地数据库为空时导入，原有 PlayerPrefs 保留。旧版专用自定义轴可能需要重新绑定。
+首场景加载完毕时王冠会自动挂载。Android 本地数据库为空时，按可用画面生成双手和单手两套布局，另保留一个空白配置。默认选中双手布局，单手布局中的左 Shift 为开关键。后续启动沿用本应用的原生配置，修改代码中的预设不会重置已保存的布局。
+
+- `actions` 按顺序生成按键。`combo0` 和 `combo1` 各最多 5 个键，省略、传 `null` 或空数组均不创建对应按钮。组合键与普通键分别占位。
+- `horizontal` 和 `vertical` 控制摇杆的两个轴。默认用 A/D、W/S，传 `arrows: true` 可换成方向键。传 `initiallyVisible: false` 可在首次运行时隐藏控件。
+- 支持常用键盘键（含 F1 至 F15）、`Mouse0` 至 `Mouse4`、`JoystickButton0` 至 `JoystickButton14` 及相应的 `Joystick1Button` 别名。传入不支持的键、在同一数组内重复绑定或组合键超长时，`Configure` 会抛出 `ArgumentException`，保留上一次有效预设。具体映射见 [UnityKeys.cs](Runtime/UnityKeys.cs)。
+- 带 `settingsId` 的两个旧重载会转发到新接口。该字符串不再参与存储，王冠也不再读取 Unity `PlayerPrefs` 中的旧布局。
 
 | 读取目标 | 接口 |
 | --- | --- |
@@ -62,7 +68,5 @@ static class Controls
 ## 源码与验证
 
 - [Native~](Native~) 包含原生库源码、资源及 Gradle 工程。源自 [Moonlight V+ 的固定提交](https://github.com/qiin2333/moonlight-vplus/tree/ea5c87ef6bcf73c8d670ae93141e9c7e78870d3c)。主菜单保留配置、编辑与本地选项，隐藏断开串流和本地无对应设备的命令。原版依赖屏幕取色的场景使用主题色。
-- [Runtime](Runtime) 负责事件排序、Unity 输入适配和旧布局迁移。[Editor](Editor) 仅在 Android 导出时配置本地库依赖。
+- [Runtime](Runtime) 负责初始键位校验、事件排序和 Unity 输入适配。[Editor](Editor) 仅在 Android 导出时配置本地库依赖。
 - [构建与验收](Documentation~/build.md) 说明如何编译 Android 库和重跑输入测试。使用前请查阅 [来源与许可](NOTICE.md) 和 [GPL v3](LICENSE.txt)。
-
-自 0.3.0 起，旧 Unity 菜单、悬浮球和自定义双击入口已移除。升级项目若曾调用三参数的悬浮菜单扩展，请改用上面的两参数接口。原有分支与标签仍可用于旧工程。

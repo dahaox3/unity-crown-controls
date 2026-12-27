@@ -38,6 +38,8 @@ import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import android.app.AlertDialog
+import com.limelight.utils.AppDialogStyler
 import com.limelight.utils.AppSwitchStyle
 
 import com.limelight.Game
@@ -366,7 +368,7 @@ class ElementController(private val controllerManager: ControllerManager, layout
         for (el in elementList) {
             if (el.visibility != View.VISIBLE) continue
             el.animate().cancel()
-            if (fade) {
+            if (fade && !el.inUse) {
                 el.animate().alpha(IDLE_FADE_ALPHA).setDuration(240L).start()
             } else {
                 if (el.alpha != 1f) {
@@ -619,6 +621,28 @@ class ElementController(private val controllerManager: ControllerManager, layout
     }
 
     private fun applyTemplateBundle(bundleType: CrownTemplateBundles.BundleType) {
+        if (elementList.none { it.crownExtraString(Element.CROWN_EXTRA_BUNDLE) == bundleType.name }) {
+            insertTemplateBundle(bundleType)
+            return
+        }
+        val host = game ?: return
+        val config = currentConfigId
+        val dialog = AlertDialog.Builder(context, R.style.AppDialogStyle)
+            .setMessage(context.getString(R.string.crown_bundle_repeat, context.getString(bundleType.labelRes)))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.crown_bundle_repeat_accept) { _, _ ->
+                if (currentConfigId == config && mode === Mode.Edit && !host.isDestroyed) {
+                    insertTemplateBundle(bundleType)
+                }
+            }.create()
+        dialog.setOnShowListener {
+            AppDialogStyler.apply(dialog, host)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus()
+        }
+        host.showCrownInputDialog(dialog)
+    }
+
+    private fun insertTemplateBundle(bundleType: CrownTemplateBundles.BundleType) {
         val dbHelper = controllerManager.superConfigDatabaseHelper!!
         val before = historyManager.captureConfigSnapshot(dbHelper, currentConfigId)
         val canvasW = elementsLayout.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
@@ -630,15 +654,16 @@ class ElementController(private val controllerManager: ControllerManager, layout
             screenHeight = canvasH,
             density = context.resources.displayMetrics.density,
             theme = materialTheme
-        ) { cv -> addElement(cv) }
+        ) { cv ->
+            val extra = org.json.JSONObject(cv.getAsString(Element.COLUMN_STRING_EXTRA_ATTRIBUTES) ?: "{}")
+            extra.put(Element.CROWN_EXTRA_BUNDLE, bundleType.name)
+            extra.put(Element.CROWN_EXTRA_MATERIAL_PRESET, materialTheme.id)
+            cv.put(Element.COLUMN_STRING_EXTRA_ATTRIBUTES, extra.toString())
+            addElement(cv)
+        }
         if (created.isEmpty()) {
             showToast(context.getString(R.string.crown_bundle_canvas_too_small))
             return
-        }
-        for (element in created) {
-            element.setCrownExtra(Element.CROWN_EXTRA_MATERIAL_PRESET, materialTheme.id)
-            element.persistCrownExtras()
-            element.persistCrownLayoutExtras()
         }
         val after = historyManager.captureConfigSnapshot(dbHelper, currentConfigId)
         historyManager.commitFullConfig(before, after, created.lastOrNull()?.elementId)
@@ -647,12 +672,7 @@ class ElementController(private val controllerManager: ControllerManager, layout
             pages.openNewPage(pages.pageNull)
         }
         floatingToolbarController.refresh()
-        val label = when (bundleType) {
-            CrownTemplateBundles.BundleType.GAMEPAD -> context.getString(R.string.crown_bundle_gamepad)
-            CrownTemplateBundles.BundleType.FPS -> context.getString(R.string.crown_bundle_fps)
-            CrownTemplateBundles.BundleType.MOBA -> context.getString(R.string.crown_bundle_moba)
-            CrownTemplateBundles.BundleType.DESKTOP -> context.getString(R.string.crown_bundle_desktop)
-        }
+        val label = context.getString(bundleType.labelRes)
         showToast(context.getString(R.string.crown_bundle_added, label))
     }
 
@@ -878,6 +898,11 @@ class ElementController(private val controllerManager: ControllerManager, layout
     }
 
     fun updateElement(elementId: Long, contentValues: ContentValues) {
+        // Save coordinates, sizing and the corresponding relative anchors as one row.
+        // Metadata-only updates do not rebase a layout during a temporary window resize.
+        if (contentValues.containsKey(Element.COLUMN_INT_ELEMENT_CENTRAL_X)) {
+            findElementById(elementId)?.writeCrownLayoutExtras(contentValues)
+        }
         controllerManager.superConfigDatabaseHelper!!.updateElement(currentConfigId, elementId, contentValues)
     }
 
@@ -1599,6 +1624,25 @@ class ElementController(private val controllerManager: ControllerManager, layout
         }
     }
 
+    // One undo entry for a drag, a held D-pad key, a step, or a numeric dialog.
+    private fun beginInspectorEdit(): (() -> Unit)? {
+        val owner = selectedElement ?: return null
+        if (mode !== Mode.Edit || owner !in elementList) return null
+        if (owner is GroupButton) {
+            val db = controllerManager.superConfigDatabaseHelper ?: return null
+            val before = historyManager.captureConfigSnapshot(db, currentConfigId)
+            return {
+                if (owner in elementList && mode === Mode.Edit) {
+                    val after = historyManager.captureConfigSnapshot(db, currentConfigId)
+                    historyManager.commitFullConfig(before, after, owner.elementId)
+                    floatingToolbarController.refresh()
+                }
+            }
+        }
+        val before = captureSnapshot(owner)
+        return { if (mode === Mode.Edit) commitElementChange(owner, before) }
+    }
+
     private fun compactNumberSeekbars(parent: ViewGroup) {
         var i = 0
         while (i < parent.childCount) {
@@ -1612,6 +1656,7 @@ class ElementController(private val controllerManager: ControllerManager, layout
                 }
                 for (seekbar in seekbars) {
                     seekbar.setCompactMode(true)
+                    seekbar.onBeginUserEdit = { beginInspectorEdit() }
                 }
 
                 if (seekbars.size >= 2) {
@@ -2615,7 +2660,6 @@ class ElementController(private val controllerManager: ControllerManager, layout
     fun saveMultiSelection() {
         for (el in multiDragStartCenters.keys) {
             el.save()
-            el.persistCrownLayoutExtras()
         }
         val db = controllerManager.superConfigDatabaseHelper
         val before = multiDragBeforeSnapshot
@@ -2935,7 +2979,6 @@ class ElementController(private val controllerManager: ControllerManager, layout
             if (dx == 0 && dy == 0) return
             el.updatePage()
             el.save()
-            el.persistCrownLayoutExtras()
             (el as? GroupButton)?.positionFollowers()?.forEach { child ->
                 // A selected child has its own target. Apply that target exactly once.
                 if (child !in targets) move(child, child.getElementCentralX() + dx, child.getElementCentralY() + dy)
@@ -2974,7 +3017,6 @@ class ElementController(private val controllerManager: ControllerManager, layout
             val newH = (el.getElementHeight() * factor).roundToInt()
             el.resizeTo(newW, newH)
             el.save()
-            el.persistCrownLayoutExtras()
         }
         val after = historyManager.captureConfigSnapshot(db, currentConfigId)
         historyManager.commitFullConfig(before, after, selectedElement?.elementId)
@@ -3044,7 +3086,6 @@ class ElementController(private val controllerManager: ControllerManager, layout
             el.setElementCentralX(el.getElementCentralX() + delta)
             el.updatePage()
             el.save()
-            el.persistCrownLayoutExtras()
         }
         val after = historyManager.captureConfigSnapshot(db, currentConfigId)
         historyManager.commitFullConfig(before, after, selectedElement?.elementId)
@@ -3064,7 +3105,6 @@ class ElementController(private val controllerManager: ControllerManager, layout
             el.setElementCentralY(el.getElementCentralY() + delta)
             el.updatePage()
             el.save()
-            el.persistCrownLayoutExtras()
         }
         val after = historyManager.captureConfigSnapshot(db, currentConfigId)
         historyManager.commitFullConfig(before, after, selectedElement?.elementId)
@@ -3095,7 +3135,6 @@ class ElementController(private val controllerManager: ControllerManager, layout
         for (el in multiSelection) {
             el.updatePage()
             el.save()
-            el.persistCrownLayoutExtras()
         }
         val after = historyManager.captureConfigSnapshot(db, currentConfigId)
         historyManager.commitFullConfig(before, after, selectedElement?.elementId)
@@ -3288,7 +3327,6 @@ class ElementController(private val controllerManager: ControllerManager, layout
             }
             el.updatePage()
             el.save()
-            el.persistCrownLayoutExtras()
         }
         val after = historyManager.captureConfigSnapshot(db, currentConfigId)
         historyManager.commitFullConfig(before, after, reference.elementId)
@@ -3367,6 +3405,8 @@ class ElementController(private val controllerManager: ControllerManager, layout
 
     fun clearLocalState() {
         generation++
+        elementList.forEach { it.clearContact() }
+        if (idleFadeEnabled && mode === Mode.Normal) scheduleIdleFade()
         directConfigSwitch.reset()
         mouseScrollRunnableMap.values.forEach { handler.removeCallbacks(it) }
         mouseScrollRunnableMap.clear()

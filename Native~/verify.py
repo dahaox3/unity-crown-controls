@@ -36,7 +36,7 @@ with ZipFile(aar) as z:
         actual = {name for name in classes.namelist() if name.endswith(".class")}
         check(all(name.startswith("com/limelight/") for name in actual), "foreign classes")
         for key in ("Game", "local/CrownBridge", "local/LocalMenu", "local/PlayerTouch",
-                    "local/ProfileImporter", "binding/input/advance_setting/element/ElementController",
+                    "local/InitialControls", "local/InitialPlacement", "binding/input/advance_setting/element/ElementController",
                     "binding/input/advance_setting/element/DigitalSwitchButton",
                     "binding/input/advance_setting/element/CrownBatchOps",
                     "binding/input/advance_setting/element/CrownEditHistoryManager",
@@ -44,6 +44,7 @@ with ZipFile(aar) as z:
                     "binding/input/advance_setting/element/CrownSurfaceRenderer",
                     "binding/input/advance_setting/element/CrownTemplateBundles"):
             check("com/limelight/" + key + ".class" in actual, key)
+        check("com/limelight/local/ProfileImporter.class" not in actual, "old importer packaged")
         check(not any(name.startswith("com/limelight/nvstream/") for name in actual), "unexpected stream code")
         check(not any("/advance_setting/ai/" in name or name.endswith("Test.class")
                       for name in actual), "unexpected AI or test code")

@@ -34,7 +34,8 @@ def main():
     dotnet, csc = data/"NetCoreRuntime/dotnet.exe", data/"DotNetSdkRoslyn/csc.dll"
     standard = data/"NetStandard/ref/2.1.0/netstandard.dll"
     unity = [modules/("UnityEngine."+name+"Module.dll") for name in ("Core","SharedInternals")]
-    contracts = [runtime/"VirtualInput.cs",runtime/"UnityKeys.cs",HERE/"VirtualInputContract.cs"]
+    contracts = [runtime/"VirtualInput.cs",runtime/"UnityKeys.cs",
+                 runtime/"CrownBinding.cs",runtime/"CrownDefaults.cs",HERE/"VirtualInputContract.cs"]
     runner, config = HERE/"FrameworkRunner.cs", HERE/"FrameworkRunner.exe.config"
     inputs = [dotnet,csc,standard,framework/"mscorlib.dll",framework/"netstandard.dll",*unity,*contracts,runner,config]
     for file in inputs:

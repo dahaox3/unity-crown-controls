@@ -96,4 +96,9 @@
     <string name="crown_inspector_apply_all">套用樣式至所有按鍵</string>
     <string name="crown_inspector_apply_same_type">套用樣式至同類按鍵</string>
     <string name="crown_style_applied_count">已將樣式套用至 %1$d 個控制項</string>
+    <string name="crown_initial_dual">雙手佈局</string>
+    <string name="crown_initial_single">單手佈局</string>
+    <string name="crown_initial_failure">初始按鍵建立失敗，可以開啟王冠選單編輯佈局。</string>
+    <string name="crown_bundle_repeat">目前佈局已有「%1$s」，再新增一組可能遮住原本的按鍵。仍要新增嗎？</string>
+    <string name="crown_bundle_repeat_accept">仍要新增</string>
 </resources>
